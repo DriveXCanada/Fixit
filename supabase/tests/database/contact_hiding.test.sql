@@ -5,37 +5,40 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(36);
+select plan(41);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (created as the migration owner, rolled back at the end)
 -- ---------------------------------------------------------------------------
 insert into auth.users (id, email) values
   ('e0000000-0000-4000-8000-0000000000a1', 'test-owner-a@example.com'),
+  ('e0000000-0000-4000-8000-0000000000a2', 'test-staff-a@example.com'),
   ('e0000000-0000-4000-8000-0000000000b1', 'test-owner-b@example.com'),
   ('e0000000-0000-4000-8000-0000000000c1', 'test-admin@example.com');
 insert into public.admins (user_id) values ('e0000000-0000-4000-8000-0000000000c1');
 
-insert into public.shops (id, owner_id, slug, name, address_line, city, postal_code, notify_email, billing_email, status) values
-  ('e1000000-0000-4000-8000-00000000000a', 'e0000000-0000-4000-8000-0000000000a1', 'test-shop-a', 'Test Shop A', '1 A St', 'Halifax', 'B3H 1A1', 'a@example.com', 'secret-billing-a@example.com', 'active'),
-  ('e1000000-0000-4000-8000-00000000000b', 'e0000000-0000-4000-8000-0000000000b1', 'test-shop-b', 'Test Shop B', '1 B St', 'Halifax', 'B3H 1B1', 'b@example.com', null, 'paused');
+insert into public.shops (id, owner_user_id, slug, name, address_line, city, postal_code, phone, billing_email, status) values
+  ('e1000000-0000-4000-8000-00000000000a', 'e0000000-0000-4000-8000-0000000000a1', 'test-shop-a', 'Test Shop A', '1 A St', 'Halifax', 'B3H 1A1', '+19025550901', 'secret-billing-a@example.com', 'active'),
+  ('e1000000-0000-4000-8000-00000000000b', 'e0000000-0000-4000-8000-0000000000b1', 'test-shop-b', 'Test Shop B', '1 B St', 'Halifax', 'B3H 1B1', '+19025550902', 'b@example.com', 'paused');
+insert into public.shop_users (user_id, shop_id, role) values
+  ('e0000000-0000-4000-8000-0000000000a2', 'e1000000-0000-4000-8000-00000000000a', 'staff');
 
-insert into public.jobs (id, shop_id, name, duration_minutes) values
-  ('e2000000-0000-4000-8000-00000000000a', 'e1000000-0000-4000-8000-00000000000a', 'Tire swap', 30),
-  ('e2000000-0000-4000-8000-00000000000b', 'e1000000-0000-4000-8000-00000000000b', 'Oil change', 45);
+insert into public.jobs (id, shop_id, name, category, duration_minutes) values
+  ('e2000000-0000-4000-8000-00000000000a', 'e1000000-0000-4000-8000-00000000000a', 'Tire swap', 'tires', 30),
+  ('e2000000-0000-4000-8000-00000000000b', 'e1000000-0000-4000-8000-00000000000b', 'Oil change', 'oil_change', 45);
 
 -- A1 pending, A2 pending but past expires_at (cron not run yet), A3 declined,
 -- A4 confirmed in the future, A5 confirmed in the past, B1 confirmed at shop B.
-insert into public.bookings (id, shop_id, job_id, starts_at, ends_at, status, expires_at, driver_first_name) values
-  ('e3000000-0000-4000-8000-0000000000a1', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'pending',   now() + interval '30 min', 'Ann'),
-  ('e3000000-0000-4000-8000-0000000000a2', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'pending',   now() - interval '1 min',  'Ben'),
-  ('e3000000-0000-4000-8000-0000000000a3', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'declined',  now() - interval '1 hour', 'Cat'),
-  ('e3000000-0000-4000-8000-0000000000a4', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'confirmed', now() - interval '1 hour', 'Dee'),
-  ('e3000000-0000-4000-8000-0000000000a5', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() - interval '1 hour', now() - interval '30 min', 'confirmed', now() - interval '1 day', 'Eve'),
-  ('e3000000-0000-4000-8000-0000000000b1', 'e1000000-0000-4000-8000-00000000000b', 'e2000000-0000-4000-8000-00000000000b', now() + interval '1 day', now() + interval '1 day 45 min', 'confirmed', now() - interval '1 hour', 'Fay');
+insert into public.bookings (id, shop_id, job_id, start_at, end_at, status, expires_at, problem) values
+  ('e3000000-0000-4000-8000-0000000000a1', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'pending',   now() + interval '30 min', 'flat'),
+  ('e3000000-0000-4000-8000-0000000000a2', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'pending',   now() - interval '1 min',  null),
+  ('e3000000-0000-4000-8000-0000000000a3', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'declined',  now() - interval '1 hour', null),
+  ('e3000000-0000-4000-8000-0000000000a4', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '1 day', now() + interval '1 day 30 min', 'confirmed', now() - interval '1 hour', null),
+  ('e3000000-0000-4000-8000-0000000000a5', 'e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() - interval '1 hour', now() - interval '30 min', 'confirmed', now() - interval '1 day', null),
+  ('e3000000-0000-4000-8000-0000000000b1', 'e1000000-0000-4000-8000-00000000000b', 'e2000000-0000-4000-8000-00000000000b', now() + interval '1 day', now() + interval '1 day 45 min', 'confirmed', now() - interval '1 hour', null);
 
-insert into public.booking_contacts (booking_id, full_name, phone, email, sms_consent_at)
-select b.id, b.driver_first_name || ' Driver', '+1902555' || lpad((row_number() over (order by b.id))::text, 4, '0'), null, now()
+insert into public.booking_contacts (booking_id, customer_name, customer_phone, sms_consent_at)
+select b.id, 'Driver ' || right(b.id::text, 2), '+1902555' || lpad((row_number() over (order by b.id))::text, 4, '0'), now()
 from public.bookings b where b.id::text like 'e3000000%';
 
 -- Look up a token before switching roles (shops cannot read it).
@@ -63,12 +66,18 @@ select is((select count(*) from public.booking_contacts where booking_id = 'e300
 select is((select count(*) from public.booking_contacts where booking_id = 'e3000000-0000-4000-8000-0000000000b1')::int, 0,
   'another shop''s confirmed booking: contact hidden');
 
-select is((select driver_phone from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a1'), null,
+select is((select customer_phone from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a1'), null,
   'inbox view: pending request has null phone');
+select is((select customer_name from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a1'), null,
+  'inbox view: pending request has null name');
 select is((select contact_visible from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a1'), false,
   'inbox view: pending request flagged contact_visible = false');
-select isnt((select driver_phone from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a4'), null,
+select is((select problem from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a1'), 'flat',
+  'inbox view: pending request still shows the problem');
+select isnt((select customer_phone from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a4'), null,
   'inbox view: confirmed booking shows phone');
+select is((select needs_outcome from public.shop_booking_inbox where id = 'e3000000-0000-4000-8000-0000000000a5'), true,
+  'inbox view: past confirmed booking flagged needs_outcome');
 
 select throws_ok($$ select public_token from public.bookings limit 1 $$, '42501', null,
   'shop cannot read the driver status-page token');
@@ -76,12 +85,15 @@ select throws_ok($$ select public_token from public.bookings limit 1 $$, '42501'
 -- Direct writes are blocked: status only changes through the functions.
 select throws_ok($$ update public.bookings set status = 'confirmed' where id = 'e3000000-0000-4000-8000-0000000000a3' $$,
   '42501', null, 'shop cannot UPDATE bookings directly (e.g. to un-decline)');
-select throws_ok($$ insert into public.bookings (shop_id, job_id, starts_at, ends_at, expires_at, driver_first_name)
-                    values ('e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '2 days', now() + interval '2 days 30 min', now() + interval '1 day', 'X') $$,
+select throws_ok($$ insert into public.bookings (shop_id, job_id, start_at, end_at, expires_at)
+                    values ('e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a', now() + interval '2 days', now() + interval '2 days 30 min', now() + interval '1 day') $$,
   '42501', null, 'shop cannot INSERT bookings');
-select throws_ok($$ insert into public.booking_contacts (booking_id, full_name, phone, sms_consent_at)
+select throws_ok($$ insert into public.booking_contacts (booking_id, customer_name, customer_phone, sms_consent_at)
                     values ('e3000000-0000-4000-8000-0000000000a1', 'x', '+19025559999', now()) $$,
   '42501', null, 'shop cannot write booking_contacts');
+select throws_ok($$ insert into public.shop_users (user_id, shop_id, role)
+                    values ('e0000000-0000-4000-8000-0000000000a1', 'e1000000-0000-4000-8000-00000000000b', 'owner') $$,
+  '42501', null, 'shop owner cannot add themselves to another shop');
 
 select throws_ok($$ select public.accept_booking('e3000000-0000-4000-8000-0000000000a2') $$,
   'P0001', 'booking request has expired', 'cannot accept a request past expires_at even before the cron runs');
@@ -90,20 +102,16 @@ select throws_ok($$ select public.accept_booking('e3000000-0000-4000-8000-000000
 select throws_ok($$ select public.accept_booking('e3000000-0000-4000-8000-0000000000b1') $$,
   'P0002', 'booking not found', 'cannot accept another shop''s booking');
 
-select is((select driver_phone from public.accept_booking('e3000000-0000-4000-8000-0000000000a1')), '+19025550001',
+select is((select customer_phone from public.accept_booking('e3000000-0000-4000-8000-0000000000a1')), '+19025550001',
   'accept_booking confirms and returns the now-visible contact');
 select is((select count(*) from public.booking_contacts where booking_id = 'e3000000-0000-4000-8000-0000000000a1')::int, 1,
   'after accepting, contact row is readable');
 
 select throws_ok($$ select public.mark_booking_outcome('e3000000-0000-4000-8000-0000000000a4', 'completed') $$,
   'P0001', 'appointment has not started yet', 'cannot complete a booking before it starts');
-select lives_ok($$ select public.mark_booking_outcome('e3000000-0000-4000-8000-0000000000a5', 'no_show') $$,
-  'can mark a started booking as no-show');
-select is((select count(*) from public.booking_contacts where booking_id = 'e3000000-0000-4000-8000-0000000000a5')::int, 1,
-  'no-show booking keeps contact visible');
 
-select throws_ok($$ select * from public.create_booking_request('e1000000-0000-4000-8000-00000000000a', 'e2000000-0000-4000-8000-00000000000a',
-                    now() + interval '2 days', 'X', 'X Y', '+19025559999', null, now()) $$,
+select throws_ok($$ select * from public.create_booking_request('e2000000-0000-4000-8000-00000000000a',
+                    now() + interval '2 days', 'X Y', '+19025559999', null, now()) $$,
   '42501', null, 'shop cannot call create_booking_request');
 select throws_ok($$ select * from public.expire_pending_bookings() $$, '42501', null,
   'shop cannot call expire_pending_bookings');
@@ -113,6 +121,21 @@ select throws_ok($$ update public.shops set status = 'active' where id = 'e10000
   '42501', null, 'shop cannot change its own status column');
 select is((select count(*) from public.shops where id::text like 'e1000000%')::int, 1,
   'shop A cannot read shop B''s private row');
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Shop A staff member (service writer)
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"e0000000-0000-4000-8000-0000000000a2","role":"authenticated"}', true);
+set local role authenticated;
+
+select is((select count(*) from public.booking_contacts where booking_id::text like 'e3000000%')::int, 3,
+  'staff sees contacts for the shop''s 3 accepted bookings only');
+select lives_ok($$ select public.mark_booking_outcome('e3000000-0000-4000-8000-0000000000a5', 'no_show') $$,
+  'staff can mark a started booking as no-show');
+select is((select count(*) from public.booking_contacts where booking_id = 'e3000000-0000-4000-8000-0000000000a5')::int, 1,
+  'no-show booking keeps contact visible');
 
 reset role;
 
