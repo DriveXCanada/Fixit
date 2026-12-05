@@ -26,7 +26,7 @@ export default async function AdminMessages() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Messages</h1>
+      <h1 className="text-3xl">Messages</h1>
       <p className="text-sm text-slate-600">
         Every text and email the app sends. {!config.twilio() || !config.resend()
           ? 'Texts and emails without a connected provider (and all demo messages) are logged here instead of sent.'

@@ -38,7 +38,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-bold">Bookings</h1>
+      <h1 className="text-3xl">Bookings</h1>
       {accepted && (
         <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-green-900">
           Accepted. The driver has been texted a confirmation. Their contact details are below.

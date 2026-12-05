@@ -168,6 +168,15 @@ are Halifax wall-clock time.
   still shows in its appointment's month; check "Not marked" before billing.
 - The $4.99 rate is `private.booking_rate_cents()` (in cents).
 
+## Branding
+
+Brand black `#141414`, safety orange `#FF5A1F`, white, steel grey `#B3ACA5` (Tailwind tokens
+`ink`, `brand`, `steel` in `app/globals.css`). Headings use Anton (uppercase), body text Open Sans,
+both self-hosted via `@fontsource`. Primary buttons are orange with black text (passes contrast).
+Logo files are in `public/brand/`; `app/icon.png`, `apple-icon.png` and `opengraph-image.png`
+give the browser tab icon, home-screen icon and link previews. Shops get a "Book us on
+Squeeze-In" badge with copy-paste website code on their Profile page.
+
 ## Layout
 
 ```

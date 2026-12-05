@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BrandMark, Wordmark } from '@/components/brand';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
 import { getCurrentUser } from '@/lib/auth';
@@ -16,8 +17,12 @@ export default async function LoginPage() {
   });
   return (
     <main className="mx-auto max-w-sm px-6 py-12">
-      <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Squeeze-In for shops</p>
-      <h1 className="mt-1 mb-6 text-2xl font-bold">Log in</h1>
+      <Link href="/" className="mb-6 inline-flex items-center gap-2.5" aria-label="Squeeze-In home">
+        <BrandMark size={36} />
+        <Wordmark light={false} className="text-2xl" />
+      </Link>
+      <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-600">For shops</p>
+      <h1 className="mt-1 mb-6 text-3xl">Log in</h1>
       <ActionForm action={logIn} submitLabel="Log in" pendingLabel="Logging in…">
         <label className="block">
           <span className="label">Email</span>

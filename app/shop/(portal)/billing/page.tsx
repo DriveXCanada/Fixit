@@ -36,7 +36,7 @@ export default async function MonthlyTotalsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Monthly totals</h1>
+        <h1 className="text-3xl">Monthly totals</h1>
         <p className="mt-1 text-sm text-slate-600">
           Squeeze-In charges $4.99 for each booking you mark completed. Customers pay you directly; we bill you
           separately each month based on these numbers. Nothing is charged through this site.

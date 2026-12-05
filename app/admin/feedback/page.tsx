@@ -32,7 +32,7 @@ export default async function AdminFeedback() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Feedback</h1>
+      <h1 className="text-3xl">Feedback</h1>
       <p className="text-sm text-slate-600">
         Driver replies to the post-visit text. Bookings a shop marked no-show where the driver says they were
         served are flagged first: possible under-reporting.

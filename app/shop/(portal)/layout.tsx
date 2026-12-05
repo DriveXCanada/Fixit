@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BrandMark } from '@/components/brand';
 import { currentUserIsAdmin } from '@/lib/admin';
 import { portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
@@ -22,23 +23,28 @@ export default async function PortalLayout({ children }: { children: React.React
   return (
     <div className="min-h-dvh bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Squeeze-In</p>
-            <p className="truncate font-semibold">{shop?.name ?? user.email}</p>
-          </div>
-          <div className="flex items-center gap-4">
-            {admin && <Link href="/admin" className="text-sm font-medium text-slate-600 underline">Admin</Link>}
-            <form action={logOut}>
-              <button className="text-sm font-medium text-slate-600 underline">Log out</button>
-            </form>
+        <div className="border-b-4 border-brand bg-ink">
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3">
+            <Link href="/shop" className="flex min-w-0 items-center gap-3">
+              <BrandMark size={34} />
+              <div className="min-w-0">
+                <p className="font-display text-xs uppercase tracking-[0.2em] text-brand">Squeeze-In for shops</p>
+                <p className="truncate font-semibold text-white">{shop?.name ?? user.email}</p>
+              </div>
+            </Link>
+            <div className="flex items-center gap-4">
+              {admin && <Link href="/admin" className="text-sm font-medium text-steel underline hover:text-white">Admin</Link>}
+              <form action={logOut}>
+                <button className="text-sm font-medium text-steel underline hover:text-white">Log out</button>
+              </form>
+            </div>
           </div>
         </div>
         {shop && (
-          <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-2 pb-2">
+          <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-2 py-2">
             {nav.map((n) => (
               <Link key={n.href} href={n.href}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-brand-tint hover:text-ink">
                 {n.label}
                 {!!n.badge && (
                   <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{n.badge}</span>

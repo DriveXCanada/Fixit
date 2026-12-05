@@ -54,7 +54,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         ) : (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h1 className="text-xl font-bold">
+              <h1 className="text-2xl">
                 {JOB_CATEGORIES[type as keyof typeof JOB_CATEGORIES]} near {place!.label} · {formatLongDay(`${date}T12:00:00Z`)}
               </h1>
               <div className="flex gap-3 text-sm">

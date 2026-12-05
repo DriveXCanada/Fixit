@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BrandMark, Wordmark } from '@/components/brand';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
@@ -12,8 +13,12 @@ export default async function SignUpPage() {
   if (await getCurrentUser()) redirect('/shop');
   return (
     <main className="mx-auto max-w-lg px-6 py-12">
-      <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Squeeze-In for shops</p>
-      <h1 className="mt-1 text-2xl font-bold">List your shop</h1>
+      <Link href="/" className="mb-6 inline-flex items-center gap-2.5" aria-label="Squeeze-In home">
+        <BrandMark size={36} />
+        <Wordmark light={false} className="text-2xl" />
+      </Link>
+      <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-600">For shops</p>
+      <h1 className="mt-1 text-3xl">List your shop</h1>
       <p className="mt-2 mb-6 text-slate-600">
         Free to join. You pay $4.99 only for each completed booking, invoiced monthly and due within 7 days.
         New shops are reviewed before they go live.

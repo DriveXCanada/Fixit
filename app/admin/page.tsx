@@ -51,7 +51,7 @@ export default async function AdminDashboard() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-bold">Dashboard</h1>
+      <h1 className="text-3xl">Dashboard</h1>
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat n={s.active_shops} label="active shops" href="/admin/shops" />
         <Stat n={s.pending_shops} label="shops awaiting review" href="/admin/shops" />

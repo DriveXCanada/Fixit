@@ -46,7 +46,7 @@ export default async function StatusPage({
       {pending && <AutoRefresh seconds={20} />}
       <main className="mx-auto max-w-lg space-y-4 px-4 py-6">
         <div className={`rounded-lg px-4 py-4 ${tone}`}>
-          <h1 className="text-2xl font-bold">{title}</h1>
+          <h1 className="text-3xl">{title}</h1>
           {pending && (
             <p className="mt-1">
               {sent ? "Request sent. We'll text you when the shop confirms." : 'Waiting for the shop to confirm.'}{' '}

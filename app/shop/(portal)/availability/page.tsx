@@ -70,7 +70,7 @@ export default async function AvailabilityPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Availability</h1>
+        <h1 className="text-3xl">Availability</h1>
         <p className="mt-1 text-sm text-slate-600">
           Post the times you have open bays. Drivers can request any start time where the job fits,
           up to the number of bays. Times are Halifax time.

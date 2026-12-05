@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Logo } from '@/components/brand';
 import { requireAdmin } from '@/lib/admin';
 import { logOut } from '../shop/actions';
 
@@ -13,17 +14,17 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const admin = await requireAdmin();
   return (
     <div className="min-h-dvh bg-slate-50">
-      <header className="border-b border-slate-200 bg-slate-900 text-white">
+      <header className="border-b-4 border-brand bg-ink text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Squeeze-In admin</p>
-            <p className="text-sm text-slate-300">{admin.email}</p>
+          <div className="space-y-1">
+            <Logo href="/admin" size={30} tag="Admin" />
+            <p className="text-xs text-steel">{admin.email}</p>
           </div>
           <form action={logOut}><button className="text-sm underline">Log out</button></form>
         </div>
         <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 pb-2">
           {NAV.map(([href, label]) => (
-            <Link key={href} href={href} className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800">
+            <Link key={href} href={href} className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-slate-200 hover:bg-ink-soft hover:text-white">
               {label}
             </Link>
           ))}

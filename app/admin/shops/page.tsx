@@ -36,7 +36,7 @@ export default async function AdminShops() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Shops ({shops.length})</h1>
+      <h1 className="text-3xl">Shops ({shops.length})</h1>
       {shops.map((s) => (
         <article key={s.id} className="card space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

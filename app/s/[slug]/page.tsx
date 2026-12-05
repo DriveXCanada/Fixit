@@ -26,7 +26,7 @@ export default async function ShopPage({
       <SiteHeader />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
         <section>
-          <h1 className="text-2xl font-bold">{shop.name}</h1>
+          <h1 className="text-3xl">{shop.name}</h1>
           <div className="my-2"><ShopRatingBadge r={rating} detail /></div>
           <p className="text-slate-600">{shop.address_line}, {shop.city}, {shop.province} {shop.postal_code}</p>
           <p className="text-slate-600"><a className="underline" href={`tel:${shop.phone}`}>{formatPhone(shop.phone)}</a></p>

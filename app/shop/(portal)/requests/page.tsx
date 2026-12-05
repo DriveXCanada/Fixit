@@ -17,7 +17,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
     <div className="space-y-4">
       <AutoRefresh seconds={30} />
       <div>
-        <h1 className="text-2xl font-bold">Requests</h1>
+        <h1 className="text-3xl">Requests</h1>
         <p className="mt-1 text-sm text-slate-600">
           Accept or decline before the timer runs out. You&apos;ll see the driver&apos;s name and phone
           once you accept. This page updates on its own.

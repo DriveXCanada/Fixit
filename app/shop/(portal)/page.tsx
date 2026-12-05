@@ -38,7 +38,7 @@ export default async function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Overview</h1>
+      <h1 className="text-3xl">Overview</h1>
       {!shop.agreement_accepted_at && (
         <section className="card space-y-3 border-amber-400">
           <h2 className="font-semibold">Approve the service agreement</h2>

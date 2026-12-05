@@ -45,7 +45,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Bookings</h1>
+      <h1 className="text-3xl">Bookings</h1>
       <form className="flex flex-wrap gap-2">
         <input className="input max-w-xs" name="q" defaultValue={q} placeholder="Shop, driver name or phone" />
         <select className="input max-w-[12rem]" name="status" defaultValue={st}>

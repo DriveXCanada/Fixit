@@ -49,7 +49,7 @@ export default async function JobsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Jobs</h1>
+        <h1 className="text-3xl">Jobs</h1>
         <p className="mt-1 text-sm text-slate-600">
           Drivers pick one of these when booking. The estimated time decides which start times fit
           in your open blocks.
