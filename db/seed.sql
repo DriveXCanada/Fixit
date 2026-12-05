@@ -1,4 +1,5 @@
--- Local development seed: 3 fake HRM shops (two active, one paused), one
+-- LOCAL DEVELOPMENT ONLY. Never run against the Railway database.
+-- Seed: 3 fake HRM shops (two active, one paused), one
 -- admin, one staff member, weekly availability and sample bookings in each
 -- state. All logins use the password "password123".
 -- Names, emails (example.com) and phone numbers (555-01xx) are fictional.
@@ -6,14 +7,11 @@
 -- ---------------------------------------------------------------------------
 -- Users
 -- ---------------------------------------------------------------------------
-insert into auth.users (
-  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-  raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token,
-  email_change, email_change_token_new, created_at, updated_at
-)
-select '00000000-0000-0000-0000-000000000000', u.id, 'authenticated', 'authenticated', u.email,
-       extensions.crypt('password123', extensions.gen_salt('bf')), now(),
-       '{"provider":"email","providers":["email"]}', '{}', '', '', '', '', now(), now()
+create extension if not exists pgcrypto;
+
+-- bcrypt hashes ($2a$), readable by common bcrypt libraries.
+insert into public.users (id, email, password_hash)
+select u.id, u.email, crypt('password123', gen_salt('bf', 10))
 from (values
   ('a0000000-0000-4000-8000-000000000001'::uuid, 'admin@example.com'),
   ('10000000-0000-4000-8000-000000000001'::uuid, 'harbourview@example.com'),
@@ -21,11 +19,6 @@ from (values
   ('10000000-0000-4000-8000-000000000003'::uuid, 'basinroad@example.com'),
   ('10000000-0000-4000-8000-000000000004'::uuid, 'writer.harbourview@example.com')
 ) as u (id, email);
-
-insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at)
-select u.id::text, u.id, jsonb_build_object('sub', u.id::text, 'email', u.email), 'email', now()
-from auth.users u
-where u.email like '%@example.com';
 
 insert into public.admins (user_id) values ('a0000000-0000-4000-8000-000000000001');
 

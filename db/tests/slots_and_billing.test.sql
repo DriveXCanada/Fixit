@@ -1,7 +1,6 @@
 -- pgTAP tests for slot math, search, booking creation and monthly invoicing.
 begin;
-create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+create extension if not exists pgtap;
 
 select plan(22);
 
@@ -9,9 +8,9 @@ select plan(22);
 create temp table _c on commit drop as
 select ((now() at time zone 'America/Halifax')::date + 7) as d,
        (date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as ms;
-grant select on _c to anon, authenticated, service_role;
+grant select on _c to app_anon, app_authenticated, app_service;
 
-insert into auth.users (id, email) values
+insert into public.users (id, email) values
   ('f0000000-0000-4000-8000-0000000000a1', 'slot-owner@example.com'),
   ('f0000000-0000-4000-8000-0000000000b1', 'slot-owner-paused@example.com'),
   ('f0000000-0000-4000-8000-0000000000c1', 'slot-admin@example.com');
@@ -37,7 +36,7 @@ select 'f1000000-0000-4000-8000-00000000000b', d, '08:00', '10:00', 1, false fro
 -- ---------------------------------------------------------------------------
 -- Slot math (as the public)
 -- ---------------------------------------------------------------------------
-set local role anon;
+set local role app_anon;
 
 -- 45-min job: 08:00..09:15 (6 starts) + 13:00, 13:15 (2 starts) = 8
 select is((select count(*)::int from _c, public.available_start_times('f2000000-0000-4000-8000-00000000000a', _c.d)), 8,
@@ -85,7 +84,7 @@ select is((select count(*)::int from _c, public.available_start_times('f2000000-
 -- ---------------------------------------------------------------------------
 -- Booking creation (server, service role)
 -- ---------------------------------------------------------------------------
-set local role service_role;
+set local role app_service;
 
 select lives_ok($$ select * from public.create_booking_request('f2000000-0000-4000-8000-00000000000a',
                     (select (d + time '09:15') at time zone 'America/Halifax' from _c),
@@ -120,7 +119,7 @@ from _c, lateral (values
 insert into public.feedback (booking_id, reply_text, served)
 values ('f3000000-0000-4000-8000-000000000003', 'Yes they fixed it, thanks', 'yes');
 
-set local role service_role;
+set local role app_service;
 create temp table _inv on commit drop as
   select * from public.generate_monthly_invoices((select (ms - interval '1 month')::date from _c), 499, 0.15)
   where shop_id = 'f1000000-0000-4000-8000-00000000000a';
@@ -129,15 +128,15 @@ reset role;
 select is((select completed_count from _inv), 2, 'invoice counts only last month''s completed bookings');
 select is((select total_cents from _inv), 1148, '2 x $4.99 + 15% HST = $11.48');
 
-set local role service_role;
+set local role app_service;
 select is((select count(*)::int from public.generate_monthly_invoices((select (ms - interval '1 month')::date from _c))
            where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 0,
   're-running the month creates nothing');
 reset role;
 
 -- Shop owner
-select set_config('request.jwt.claims', '{"sub":"f0000000-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
-set local role authenticated;
+select set_config('app.user_id', 'f0000000-0000-4000-8000-0000000000a1', true);
+set local role app_authenticated;
 
 select is((select unbilled_completed from public.shop_billing_tally where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 1,
   'tally: this month''s completed booking is unbilled');
@@ -153,8 +152,8 @@ select is((select status from public.invoices where id = (select invoice_id from
   'shop cannot mark its own invoice paid');
 
 -- Admin
-select set_config('request.jwt.claims', '{"sub":"f0000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
-set local role authenticated;
+select set_config('app.user_id', 'f0000000-0000-4000-8000-0000000000c1', true);
+set local role app_authenticated;
 select is((select count(*)::int from public.no_show_disputes where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 1,
   'admin sees the no-show the driver says was served');
 reset role;

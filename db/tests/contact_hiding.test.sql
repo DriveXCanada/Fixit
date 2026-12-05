@@ -1,16 +1,15 @@
 -- pgTAP tests for the contact-hiding privacy rule and the access rules
--- around it. Run with `supabase test db`, or `scripts/test-db.sh` against a
+-- around it. Run with `scripts/test-db.sh` against a
 -- throwaway Postgres.
 begin;
-create extension if not exists pgtap with schema extensions;
-set local search_path = public, extensions;
+create extension if not exists pgtap;
 
-select plan(41);
+select plan(45);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (created as the migration owner, rolled back at the end)
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, email) values
+insert into public.users (id, email) values
   ('e0000000-0000-4000-8000-0000000000a1', 'test-owner-a@example.com'),
   ('e0000000-0000-4000-8000-0000000000a2', 'test-staff-a@example.com'),
   ('e0000000-0000-4000-8000-0000000000b1', 'test-owner-b@example.com'),
@@ -44,13 +43,13 @@ from public.bookings b where b.id::text like 'e3000000%';
 -- Look up a token before switching roles (shops cannot read it).
 create temp table _tok on commit drop as
   select public_token from public.bookings where id = 'e3000000-0000-4000-8000-0000000000a1';
-grant select on _tok to anon;
+grant select on _tok to app_anon;
 
 -- ---------------------------------------------------------------------------
 -- Shop A owner
 -- ---------------------------------------------------------------------------
-select set_config('request.jwt.claims', '{"sub":"e0000000-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
-set local role authenticated;
+select set_config('app.user_id', 'e0000000-0000-4000-8000-0000000000a1', true);
+set local role app_authenticated;
 
 select is((select count(*) from public.bookings where id::text like 'e3000000%')::int, 5,
   'shop A sees its own 5 requests and none of shop B''s');
@@ -127,8 +126,8 @@ reset role;
 -- ---------------------------------------------------------------------------
 -- Shop A staff member (service writer)
 -- ---------------------------------------------------------------------------
-select set_config('request.jwt.claims', '{"sub":"e0000000-0000-4000-8000-0000000000a2","role":"authenticated"}', true);
-set local role authenticated;
+select set_config('app.user_id', 'e0000000-0000-4000-8000-0000000000a2', true);
+set local role app_authenticated;
 
 select is((select count(*) from public.booking_contacts where booking_id::text like 'e3000000%')::int, 3,
   'staff sees contacts for the shop''s 3 accepted bookings only');
@@ -140,10 +139,31 @@ select is((select count(*) from public.booking_contacts where booking_id = 'e300
 reset role;
 
 -- ---------------------------------------------------------------------------
+-- The app's login role, before it picks a role for the request
+-- ---------------------------------------------------------------------------
+set local role squeezein_app;
+select throws_ok($$ select 1 from public.booking_contacts $$, '42501', null,
+  'login role alone cannot read contacts (fails closed if the app forgets SET ROLE)');
+select throws_ok($$ select 1 from public.public_shops $$, '42501', null,
+  'login role alone cannot read even public data');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Users table
+-- ---------------------------------------------------------------------------
+select set_config('app.user_id', 'e0000000-0000-4000-8000-0000000000a1', true);
+set local role app_authenticated;
+select throws_ok($$ select password_hash from public.users $$, '42501', null,
+  'signed-in users cannot read password hashes');
+select is((select count(*)::int from public.users where email like 'test-%'), 2,
+  'shop owner sees only their own shop''s users');
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- Anonymous visitor (public site)
 -- ---------------------------------------------------------------------------
-select set_config('request.jwt.claims', '', true);
-set local role anon;
+select set_config('app.user_id', '', true);
+set local role app_anon;
 
 select throws_ok($$ select 1 from public.bookings $$, '42501', null, 'anon cannot read bookings');
 select throws_ok($$ select 1 from public.booking_contacts $$, '42501', null, 'anon cannot read booking_contacts');
@@ -162,8 +182,8 @@ reset role;
 -- ---------------------------------------------------------------------------
 -- Admin
 -- ---------------------------------------------------------------------------
-select set_config('request.jwt.claims', '{"sub":"e0000000-0000-4000-8000-0000000000c1","role":"authenticated"}', true);
-set local role authenticated;
+select set_config('app.user_id', 'e0000000-0000-4000-8000-0000000000c1', true);
+set local role app_authenticated;
 
 select is((select count(*) from public.booking_contacts where booking_id::text like 'e3000000%')::int, 6,
   'admin can read every contact (disputes, support)');
@@ -175,7 +195,7 @@ reset role;
 -- ---------------------------------------------------------------------------
 -- Service role (server-side jobs)
 -- ---------------------------------------------------------------------------
-set local role service_role;
+set local role app_service;
 select is((select count(*) from public.expire_pending_bookings() e where e.booking_id::text like 'e3000000%')::int, 1,
   'expiry job expires the overdue pending request');
 reset role;

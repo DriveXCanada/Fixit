@@ -21,22 +21,60 @@
 --      the contact, nor accept a request past its expires_at even if the
 --      expiry job has not run yet.
 --   4. Drivers have no accounts in v1. Requests are created server-side
---      (service role) through create_booking_request. The anon role has no
+--      (app_service) through create_booking_request. The app_anon role has no
 --      table access; it reads public data through views and functions that
 --      return public columns only.
 --   5. The shop inbox view (shop_booking_inbox) is security_invoker, so it
 --      runs under the caller's RLS: contact columns are NULL until accepted.
+--   6. The app connects as a login role with no privileges of its own and
+--      must pick app_anon / app_authenticated / app_service per transaction
+--      (see Roles below), so the database, not app code, applies these rules.
 --
 -- Times: availability blocks are local wall-clock times in America/Halifax;
 -- bookings store absolute timestamptz.
 -- =============================================================================
 
-create extension if not exists pgcrypto with schema extensions;
+-- -----------------------------------------------------------------------------
+-- Roles. The app never queries as the table owner: it connects as
+-- squeezein_app, which holds no privileges of its own (NOINHERIT), and runs
+-- each request inside a transaction after
+--     SET LOCAL ROLE app_anon | app_authenticated | app_service;
+--     SELECT set_config('app.user_id', '<user uuid>', true);  -- signed-in only
+-- so a request that forgets to pick a role fails instead of seeing everything.
+-- scripts/migrate.mjs gives squeezein_app its login password.
+-- -----------------------------------------------------------------------------
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'app_anon') then
+    create role app_anon nologin;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'app_authenticated') then
+    create role app_authenticated nologin;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'app_service') then
+    create role app_service nologin bypassrls; -- cron jobs and webhooks only
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'squeezein_app') then
+    create role squeezein_app nologin noinherit;
+  end if;
+end $$;
 
--- Helpers live in a schema PostgREST does not expose, so they are usable in
--- policies but not callable as RPC endpoints.
+grant app_anon, app_authenticated, app_service to squeezein_app;
+grant usage on schema public to app_anon, app_authenticated, app_service;
+
+-- Helpers live in their own schema, kept out of the public API surface.
 create schema if not exists private;
-grant usage on schema private to authenticated;
+grant usage on schema private to app_authenticated, app_service;
+
+-- The signed-in user for this transaction, set by the app per request.
+create function private.current_user_id()
+returns uuid
+language sql stable set search_path = ''
+as $$
+  select nullif(current_setting('app.user_id', true), '')::uuid;
+$$;
+revoke all on function private.current_user_id() from public;
+grant execute on function private.current_user_id() to app_authenticated, app_service;
 
 -- -----------------------------------------------------------------------------
 -- Types
@@ -67,14 +105,24 @@ create type public.served_answer as enum ('yes', 'no', 'unknown');
 -- -----------------------------------------------------------------------------
 -- Tables
 -- -----------------------------------------------------------------------------
+-- Logins (email + password) for shop users and admins. Drivers have no
+-- accounts. password_hash is only readable by app_service (login runs there).
+create table public.users (
+  id            uuid primary key default gen_random_uuid(),
+  email         text not null unique
+                check (email = lower(email) and email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'),
+  password_hash text,
+  created_at    timestamptz not null default now()
+);
+
 create table public.admins (
-  user_id    uuid primary key references auth.users (id) on delete cascade,
+  user_id    uuid primary key references public.users (id) on delete cascade,
   created_at timestamptz not null default now()
 );
 
 create table public.shops (
   id                 uuid primary key default gen_random_uuid(),
-  owner_user_id      uuid not null unique references auth.users (id) on delete restrict,
+  owner_user_id      uuid not null unique references public.users (id) on delete restrict,
   -- public profile
   slug               text not null unique check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   name               text not null check (char_length(name) between 2 and 120),
@@ -87,7 +135,7 @@ create table public.shops (
   phone              text not null check (phone ~ '^\+1[2-9][0-9]{9}$'),
   hours              text check (char_length(hours) <= 500),
   makes_serviced     text[] not null default '{}',
-  -- private: never exposed to anon or to other shops
+  -- private: never exposed to app_anon or to other shops
   billing_email      text not null,
   notify_sms_phone   text check (notify_sms_phone ~ '^\+1[2-9][0-9]{9}$'), -- new-request texts
   stripe_customer_id text,
@@ -96,7 +144,7 @@ create table public.shops (
 );
 
 create table public.shop_users (
-  user_id    uuid not null references auth.users (id) on delete cascade,
+  user_id    uuid not null references public.users (id) on delete cascade,
   shop_id    uuid not null references public.shops (id) on delete cascade,
   role       public.shop_role not null default 'staff',
   created_at timestamptz not null default now(),
@@ -207,7 +255,7 @@ create function private.is_admin()
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select exists (select 1 from public.admins a where a.user_id = (select auth.uid()));
+  select exists (select 1 from public.admins a where a.user_id = (select private.current_user_id()));
 $$;
 
 create function private.is_shop_member(p_shop_id uuid)
@@ -216,7 +264,7 @@ language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.shop_users su
-    where su.shop_id = p_shop_id and su.user_id = (select auth.uid())
+    where su.shop_id = p_shop_id and su.user_id = (select private.current_user_id())
   );
 $$;
 
@@ -226,7 +274,7 @@ language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.shop_users su
-    where su.shop_id = p_shop_id and su.user_id = (select auth.uid()) and su.role = 'owner'
+    where su.shop_id = p_shop_id and su.user_id = (select private.current_user_id()) and su.role = 'owner'
   );
 $$;
 
@@ -249,11 +297,11 @@ revoke all on function private.is_shop_member(uuid) from public;
 revoke all on function private.is_shop_owner(uuid) from public;
 revoke all on function private.contact_visible_to_shop(public.booking_status) from public;
 revoke all on function private.booking_rate_cents() from public;
-grant execute on function private.is_admin() to authenticated;
-grant execute on function private.is_shop_member(uuid) to authenticated;
-grant execute on function private.is_shop_owner(uuid) to authenticated;
-grant execute on function private.contact_visible_to_shop(public.booking_status) to authenticated;
-grant execute on function private.booking_rate_cents() to authenticated, service_role;
+grant execute on function private.is_admin() to app_authenticated;
+grant execute on function private.is_shop_member(uuid) to app_authenticated;
+grant execute on function private.is_shop_owner(uuid) to app_authenticated;
+grant execute on function private.contact_visible_to_shop(public.booking_status) to app_authenticated;
+grant execute on function private.booking_rate_cents() to app_authenticated, app_service;
 
 -- New shop: its creator becomes the owner member.
 create function private.add_shop_owner()
@@ -273,58 +321,60 @@ create trigger shops_add_owner
   for each row execute function private.add_shop_owner();
 
 -- -----------------------------------------------------------------------------
--- Table privileges. Supabase grants ALL to anon/authenticated by default;
--- take that away and grant back only what each role needs. RLS then limits
--- which rows those grants reach.
+-- Table privileges: each role gets only what it needs, and RLS then limits
+-- which rows those grants reach. (The REVOKE is a no-op on a fresh database;
+-- it guards against a broad grant added by hand later.)
 -- -----------------------------------------------------------------------------
 revoke all on table
-  public.admins, public.shops, public.shop_users, public.jobs,
+  public.users, public.admins, public.shops, public.shop_users, public.jobs,
   public.availability_blocks, public.invoices, public.bookings,
   public.booking_contacts, public.feedback
-from anon, authenticated;
+from app_anon, app_authenticated;
 
 grant all on table
-  public.admins, public.shops, public.shop_users, public.jobs,
+  public.users, public.admins, public.shops, public.shop_users, public.jobs,
   public.availability_blocks, public.invoices, public.bookings,
   public.booking_contacts, public.feedback
-to service_role;
+to app_service;
 
-grant select on public.admins to authenticated;
+grant select (id, email, created_at) on public.users to app_authenticated;
+grant select on public.admins to app_authenticated;
 
-grant select on public.shops to authenticated;
+grant select on public.shops to app_authenticated;
 grant insert (owner_user_id, slug, name, address_line, city, province, postal_code,
               lat, lng, phone, hours, makes_serviced, billing_email, notify_sms_phone)
-  on public.shops to authenticated;
+  on public.shops to app_authenticated;
 -- No owner_user_id, status or stripe_customer_id: shops cannot transfer
 -- ownership, un-pause themselves or re-point billing.
 grant update (slug, name, address_line, city, province, postal_code,
               lat, lng, phone, hours, makes_serviced, billing_email, notify_sms_phone)
-  on public.shops to authenticated;
+  on public.shops to app_authenticated;
 
--- Staff invites are created server-side (service role).
-grant select on public.shop_users to authenticated;
+-- Staff invites are created server-side (app_service).
+grant select on public.shop_users to app_authenticated;
 
-grant select, insert, update, delete on public.jobs to authenticated;
-grant select, insert, update, delete on public.availability_blocks to authenticated;
+grant select, insert, update, delete on public.jobs to app_authenticated;
+grant select, insert, update, delete on public.availability_blocks to app_authenticated;
 
 -- Read-only for shops, and without public_token (the driver's status link).
 grant select (id, shop_id, job_id, start_at, end_at, status, vehicle_year, vehicle_make,
               vehicle_model, problem, requested_at, expires_at, responded_at, completed_at,
               no_show_at, cancelled_at, feedback_sent_at, invoice_id)
-  on public.bookings to authenticated;
+  on public.bookings to app_authenticated;
 
-grant select on public.booking_contacts to authenticated;
+grant select on public.booking_contacts to app_authenticated;
 
-grant select on public.invoices to authenticated;
+grant select on public.invoices to app_authenticated;
 -- Only admins have an UPDATE policy; this is for marking e-transfers paid.
-grant update (status, sent_at, paid_via, paid_at) on public.invoices to authenticated;
+grant update (status, sent_at, paid_via, paid_at) on public.invoices to app_authenticated;
 
-grant select on public.feedback to authenticated;
-grant update (served) on public.feedback to authenticated; -- admin policy only
+grant select on public.feedback to app_authenticated;
+grant update (served) on public.feedback to app_authenticated; -- admin policy only
 
 -- -----------------------------------------------------------------------------
 -- Row-level security
 -- -----------------------------------------------------------------------------
+alter table public.users               enable row level security;
 alter table public.admins              enable row level security;
 alter table public.shops               enable row level security;
 alter table public.shop_users          enable row level security;
@@ -335,67 +385,80 @@ alter table public.bookings            enable row level security;
 alter table public.booking_contacts    enable row level security;
 alter table public.feedback            enable row level security;
 
+-- users: yourself; admins see everyone; shop members see co-members' emails
+create policy users_read on public.users
+  for select to app_authenticated
+  using (
+    id = (select private.current_user_id())
+    or (select private.is_admin())
+    or exists (
+      select 1 from public.shop_users mine
+      join public.shop_users theirs on theirs.shop_id = mine.shop_id
+      where mine.user_id = (select private.current_user_id()) and theirs.user_id = users.id
+    )
+  );
+
 -- admins
 create policy admins_read on public.admins
-  for select to authenticated
-  using (user_id = (select auth.uid()) or (select private.is_admin()));
+  for select to app_authenticated
+  using (user_id = (select private.current_user_id()) or (select private.is_admin()));
 
 -- shops
 create policy shops_read on public.shops
-  for select to authenticated
-  using (owner_user_id = (select auth.uid())
+  for select to app_authenticated
+  using (owner_user_id = (select private.current_user_id())
          or private.is_shop_member(id)
          or (select private.is_admin()));
 
 create policy shops_insert_own on public.shops
-  for insert to authenticated
-  with check (owner_user_id = (select auth.uid()) and status = 'pending');
+  for insert to app_authenticated
+  with check (owner_user_id = (select private.current_user_id()) and status = 'pending');
 
 create policy shops_owner_update on public.shops
-  for update to authenticated
+  for update to app_authenticated
   using (private.is_shop_owner(id))
   with check (private.is_shop_owner(id));
 
 -- shop_users
 create policy shop_users_read on public.shop_users
-  for select to authenticated
-  using (user_id = (select auth.uid())
+  for select to app_authenticated
+  using (user_id = (select private.current_user_id())
          or private.is_shop_member(shop_id)
          or (select private.is_admin()));
 
 -- jobs
 create policy jobs_read on public.jobs
-  for select to authenticated
+  for select to app_authenticated
   using (private.is_shop_member(shop_id) or (select private.is_admin()));
 create policy jobs_insert on public.jobs
-  for insert to authenticated with check (private.is_shop_member(shop_id));
+  for insert to app_authenticated with check (private.is_shop_member(shop_id));
 create policy jobs_update on public.jobs
-  for update to authenticated
+  for update to app_authenticated
   using (private.is_shop_member(shop_id)) with check (private.is_shop_member(shop_id));
 create policy jobs_delete on public.jobs
-  for delete to authenticated using (private.is_shop_member(shop_id));
+  for delete to app_authenticated using (private.is_shop_member(shop_id));
 
 -- availability_blocks
 create policy availability_read on public.availability_blocks
-  for select to authenticated
+  for select to app_authenticated
   using (private.is_shop_member(shop_id) or (select private.is_admin()));
 create policy availability_insert on public.availability_blocks
-  for insert to authenticated with check (private.is_shop_member(shop_id));
+  for insert to app_authenticated with check (private.is_shop_member(shop_id));
 create policy availability_update on public.availability_blocks
-  for update to authenticated
+  for update to app_authenticated
   using (private.is_shop_member(shop_id)) with check (private.is_shop_member(shop_id));
 create policy availability_delete on public.availability_blocks
-  for delete to authenticated using (private.is_shop_member(shop_id));
+  for delete to app_authenticated using (private.is_shop_member(shop_id));
 
 -- bookings: shops read their own requests (contact is not in this table).
 -- No write policies: writes go through the functions below.
 create policy bookings_read on public.bookings
-  for select to authenticated
+  for select to app_authenticated
   using (private.is_shop_member(shop_id) or (select private.is_admin()));
 
 -- booking_contacts: THE privacy rule.
 create policy booking_contacts_shop_read_after_accept on public.booking_contacts
-  for select to authenticated
+  for select to app_authenticated
   using (
     exists (
       select 1
@@ -407,22 +470,22 @@ create policy booking_contacts_shop_read_after_accept on public.booking_contacts
   );
 
 create policy booking_contacts_admin_read on public.booking_contacts
-  for select to authenticated
+  for select to app_authenticated
   using ((select private.is_admin()));
 
 -- invoices
 create policy invoices_read on public.invoices
-  for select to authenticated
+  for select to app_authenticated
   using (private.is_shop_member(shop_id) or (select private.is_admin()));
 create policy invoices_admin_update on public.invoices
-  for update to authenticated
+  for update to app_authenticated
   using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- feedback: admin only
 create policy feedback_admin_read on public.feedback
-  for select to authenticated using ((select private.is_admin()));
+  for select to app_authenticated using ((select private.is_admin()));
 create policy feedback_admin_update on public.feedback
-  for update to authenticated
+  for update to app_authenticated
   using ((select private.is_admin())) with check ((select private.is_admin()));
 
 -- -----------------------------------------------------------------------------
@@ -430,9 +493,8 @@ create policy feedback_admin_update on public.feedback
 -- -----------------------------------------------------------------------------
 
 -- Public data. These run with the view owner's rights on purpose
--- (security_invoker = false): anon has no access to the tables, and the
+-- (security_invoker = false): app_anon has no access to the tables, and the
 -- views are the only way in, limited to public columns of active shops.
--- The Supabase linter flags definer views; this is deliberate.
 create view public.public_shops
 with (security_invoker = false, security_barrier = true) as
 select s.id, s.slug, s.name, s.address_line, s.city, s.province, s.postal_code,
@@ -447,8 +509,8 @@ from public.jobs j
 join public.shops s on s.id = j.shop_id
 where s.status = 'active' and j.active;
 
-revoke all on public.public_shops, public.public_jobs from anon, authenticated;
-grant select on public.public_shops, public.public_jobs to anon, authenticated;
+revoke all on public.public_shops, public.public_jobs from app_anon, app_authenticated;
+grant select on public.public_shops, public.public_jobs to app_anon, app_authenticated;
 
 -- Shop requests inbox and bookings list. security_invoker = true, so both
 -- tables are read under the caller's RLS: the LEFT JOIN to booking_contacts
@@ -490,9 +552,9 @@ join public.shops s on s.id = b.shop_id
 where b.status = 'no_show' and f.served = 'yes';
 
 revoke all on public.shop_booking_inbox, public.shop_billing_tally, public.no_show_disputes
-  from anon, authenticated;
+  from app_anon, app_authenticated;
 grant select on public.shop_booking_inbox, public.shop_billing_tally, public.no_show_disputes
-  to authenticated;
+  to app_authenticated;
 
 -- -----------------------------------------------------------------------------
 -- Slot math and search (public)
@@ -590,7 +652,7 @@ $$;
 -- Booking lifecycle
 -- -----------------------------------------------------------------------------
 
--- Server-side only (service role): called by the public booking form's route
+-- Server-side only (app_service): called by the public booking form's route
 -- handler. Re-checks the slot under a per-shop lock so two drivers cannot
 -- overbook the last bay.
 create function public.create_booking_request(
@@ -730,7 +792,7 @@ end;
 $$;
 
 -- Server-side only: the 5-minute cron job. Returns the bookings it expired so
--- the job can text each driver (it reads their phone with the service role).
+-- the job can text each driver (it reads their phone as app_service).
 create function public.expire_pending_bookings()
 returns table (booking_id uuid)
 language sql security definer set search_path = ''
@@ -842,26 +904,26 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Function privileges: Supabase lets PUBLIC execute new functions by default.
+-- Function privileges: Postgres lets PUBLIC execute new functions by default.
 -- -----------------------------------------------------------------------------
-revoke all on function public.available_start_times(uuid, date) from public, anon, authenticated;
-revoke all on function public.search_openings(date, public.job_category, double precision, double precision, double precision, integer) from public, anon, authenticated;
-revoke all on function public.create_booking_request(uuid, timestamptz, text, text, text, timestamptz, smallint, text, text, text, interval) from public, anon, authenticated;
-revoke all on function public.accept_booking(uuid) from public, anon, authenticated;
-revoke all on function public.decline_booking(uuid) from public, anon, authenticated;
-revoke all on function public.mark_booking_outcome(uuid, public.booking_status) from public, anon, authenticated;
-revoke all on function public.expire_pending_bookings() from public, anon, authenticated;
-revoke all on function public.get_booking_status(uuid) from public, anon, authenticated;
-revoke all on function public.admin_set_shop_status(uuid, public.shop_status) from public, anon, authenticated;
-revoke all on function public.generate_monthly_invoices(date, integer, numeric) from public, anon, authenticated;
+revoke all on function public.available_start_times(uuid, date) from public, app_anon, app_authenticated;
+revoke all on function public.search_openings(date, public.job_category, double precision, double precision, double precision, integer) from public, app_anon, app_authenticated;
+revoke all on function public.create_booking_request(uuid, timestamptz, text, text, text, timestamptz, smallint, text, text, text, interval) from public, app_anon, app_authenticated;
+revoke all on function public.accept_booking(uuid) from public, app_anon, app_authenticated;
+revoke all on function public.decline_booking(uuid) from public, app_anon, app_authenticated;
+revoke all on function public.mark_booking_outcome(uuid, public.booking_status) from public, app_anon, app_authenticated;
+revoke all on function public.expire_pending_bookings() from public, app_anon, app_authenticated;
+revoke all on function public.get_booking_status(uuid) from public, app_anon, app_authenticated;
+revoke all on function public.admin_set_shop_status(uuid, public.shop_status) from public, app_anon, app_authenticated;
+revoke all on function public.generate_monthly_invoices(date, integer, numeric) from public, app_anon, app_authenticated;
 
-grant execute on function public.available_start_times(uuid, date) to anon, authenticated, service_role;
-grant execute on function public.search_openings(date, public.job_category, double precision, double precision, double precision, integer) to anon, authenticated, service_role;
-grant execute on function public.get_booking_status(uuid) to anon, authenticated, service_role;
-grant execute on function public.accept_booking(uuid) to authenticated;
-grant execute on function public.decline_booking(uuid) to authenticated;
-grant execute on function public.mark_booking_outcome(uuid, public.booking_status) to authenticated;
-grant execute on function public.admin_set_shop_status(uuid, public.shop_status) to authenticated;
-grant execute on function public.create_booking_request(uuid, timestamptz, text, text, text, timestamptz, smallint, text, text, text, interval) to service_role;
-grant execute on function public.expire_pending_bookings() to service_role;
-grant execute on function public.generate_monthly_invoices(date, integer, numeric) to service_role;
+grant execute on function public.available_start_times(uuid, date) to app_anon, app_authenticated, app_service;
+grant execute on function public.search_openings(date, public.job_category, double precision, double precision, double precision, integer) to app_anon, app_authenticated, app_service;
+grant execute on function public.get_booking_status(uuid) to app_anon, app_authenticated, app_service;
+grant execute on function public.accept_booking(uuid) to app_authenticated;
+grant execute on function public.decline_booking(uuid) to app_authenticated;
+grant execute on function public.mark_booking_outcome(uuid, public.booking_status) to app_authenticated;
+grant execute on function public.admin_set_shop_status(uuid, public.shop_status) to app_authenticated;
+grant execute on function public.create_booking_request(uuid, timestamptz, text, text, text, timestamptz, smallint, text, text, text, interval) to app_service;
+grant execute on function public.expire_pending_bookings() to app_service;
+grant execute on function public.generate_monthly_invoices(date, integer, numeric) to app_service;

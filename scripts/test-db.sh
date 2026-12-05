@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# Run the migrations, seed and pgTAP tests against a THROWAWAY plain Postgres
-# (15+, with the pgtap extension installed), without Docker or the Supabase CLI.
+# Recreate a THROWAWAY Postgres database (15+, with the pgtap extension
+# installed), apply the migrations with scripts/migrate.mjs, load the seed and
+# run the pgTAP tests.
 #
-#   DATABASE_URL=postgres://postgres@localhost:5432/fixit_test scripts/test-db.sh
+#   DATABASE_URL=postgres://postgres:postgres@localhost:5432/squeezein_test npm run test:db
 #
-# The database is dropped and recreated. Never point this at a real project.
-# With the Supabase CLI and Docker, use `supabase db reset && supabase test db`.
+# The database is dropped and recreated. Never point this at Railway.
 set -euo pipefail
 
 : "${DATABASE_URL:?set DATABASE_URL to a throwaway database}"
+case "$DATABASE_URL" in
+  *railway*|*rlwy*) echo "refusing to run against what looks like a Railway database" >&2; exit 1 ;;
+esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 db_name="${DATABASE_URL##*/}"; db_name="${db_name%%\?*}"
 admin_url="${DATABASE_URL%/*}/postgres"
 
 psql "$admin_url" -v ON_ERROR_STOP=1 -q -c "drop database if exists \"$db_name\"" -c "create database \"$db_name\""
 
-run() { psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -X -f "$1"; }
-
-run "$root/scripts/supabase_stub.sql"
-for f in "$root"/supabase/migrations/*.sql; do run "$f"; done
-run "$root/supabase/seed.sql"
+node "$root/scripts/migrate.mjs"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -X -f "$root/db/seed.sql"
 
 status=0
-for t in "$root"/supabase/tests/database/*.test.sql; do
+for t in "$root"/db/tests/*.test.sql; do
   echo "# $(basename "$t")"
   out="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -X -At -f "$t" 2>&1)" || status=1
   echo "$out" | grep -E '^(ok|not ok|#|[0-9]+\.\.[0-9]+)|ERROR' || true

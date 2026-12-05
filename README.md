@@ -2,17 +2,39 @@
 
 A web marketplace where Halifax-area auto repair shops post open bay time and drivers book it
 online. Shops pay $4.99 per completed booking, invoiced monthly.
-Stack: Next.js (App Router) deployed from GitHub to Railway, Supabase (Postgres, Auth, RLS), Twilio, Resend, Stripe.
+Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend, Stripe.
 
-This repo is at **build step 1**: Supabase tables, row-level security and seed data. The slot math,
+This repo is at **build step 1**: Postgres tables, row-level security and seed data. The slot math,
 search and invoicing rules from the handover notes are also in the database, so later steps
 call them instead of re-implementing them.
 
 ## Privacy rule: driver contact is hidden until the shop accepts
 
-This rule is enforced by the database, not the UI. A shop user signed in with the Supabase anon
-key cannot read a driver's name, phone or email for a request the shop has not accepted,
-whatever query they send.
+This rule is enforced by the database, not the UI. While a request runs as a signed-in shop
+user, the database will not return a driver's name, phone or email for a booking the shop has not
+accepted, whatever query the app sends.
+
+### How the app talks to the database
+
+The app connects as `squeezein_app`, a login role with **no privileges of its own**. Every
+request runs in a transaction that first picks one role:
+
+```sql
+begin;
+set local role app_authenticated;                        -- or app_anon / app_service
+select set_config('app.user_id', '<signed-in user id>', true);
+-- ... queries ...
+commit;
+```
+
+| Role | Used for | Row-level security |
+|---|---|---|
+| `app_anon` | public site, status page | applies; no table access at all |
+| `app_authenticated` | shop portal and admin panel, with `app.user_id` set from the session | applies |
+| `app_service` | cron jobs, Twilio/Stripe webhooks, booking form submit, login | bypassed: server-side code only |
+
+If code forgets to pick a role, queries fail with "permission denied" instead of seeing
+everything. The owner connection (`DATABASE_URL`) is used only by `npm run migrate`.
 
 | Piece | What it does |
 |---|---|
@@ -22,13 +44,13 @@ whatever query they send.
 | `shop_booking_inbox` view | `security_invoker`, so it runs under the caller's RLS. Contact columns are `NULL` until the booking is accepted, and `contact_visible` says which. |
 | `public_token` not granted to shops | The token in the driver's status link isn't readable by shops. |
 | Anon has no table access | The public site uses `public_shops`, `public_jobs`, `search_openings`, `available_start_times` and `get_booking_status(token)`, which return public data only. |
-| Booking creation is server-only | `create_booking_request`, `expire_pending_bookings` and `generate_monthly_invoices` can only be called with the service role, from Next.js route handlers and cron jobs. |
+| Booking creation is server-only | `create_booking_request`, `expire_pending_bookings` and `generate_monthly_invoices` can only be called as `app_service`, from route handlers and cron jobs. |
 
 The free-text `problem` field is visible before acceptance, so a driver could type a phone
 number into it. The booking form should say not to.
 
-The service role key bypasses RLS. Use it only in server code (route handlers, cron) and never
-send contact fields from those paths to a shop before acceptance.
+`app_service` bypasses RLS. Use it only in jobs and webhooks, and never send contact fields
+from those paths to a shop before acceptance.
 
 ## Database functions by screen
 
@@ -62,40 +84,50 @@ are Halifax wall-clock time.
   drivers' phone numbers.
 - **`bookings.invoice_id`** records which invoice billed each booking. That keeps re-runs
   idempotent, and a booking marked completed after the 1st goes on the next invoice.
-- **`admins`** table for the admin role.
+- **`admins`** table for the admin role, and **`users`** (email, bcrypt `password_hash`) for shop
+  and admin logins. Drivers have no accounts. The password hash is readable only as `app_service`.
 - Money is stored in cents. The $4.99 rate is `private.booking_rate_cents()`, copied into each
   invoice's `rate_cents`.
 
 ## Layout
 
 ```
-supabase/migrations/20261204000000_init_schema.sql  tables, grants, RLS, views, functions
-supabase/seed.sql                                   3 fake HRM shops (1 paused), admin, staff, sample bookings
-supabase/tests/database/*.test.sql                  pgTAP tests
-scripts/test-db.sh                                  run all of the above on plain Postgres (no Docker)
-scripts/supabase_stub.sql                           minimal auth/roles stand-in used by test-db.sh
+db/migrations/*.sql        schema: tables, roles, grants, RLS, views, functions
+db/seed.sql                LOCAL ONLY: 3 fake HRM shops (1 paused), admin, staff, sample bookings
+db/tests/*.test.sql        pgTAP tests
+scripts/migrate.mjs        applies new migrations once each (npm run migrate)
+scripts/test-db.sh         fresh throwaway DB + migrate + seed + tests (npm run test:db)
 ```
 
-## Running
+## Running locally
 
-With the Supabase CLI (Docker):
-
-```sh
-supabase init        # once, creates supabase/config.toml; keep the existing migrations
-supabase start
-supabase db reset    # applies migrations + seed
-supabase test db
-```
-
-Without Docker, against a disposable Postgres 15+ that has `pgtap` installed:
+Needs Node 20+ and a local Postgres 15+ with `pgtap` installed:
 
 ```sh
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/squeezein_test scripts/test-db.sh
+npm install
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/squeezein_test npm run test:db
 ```
 
 Seed logins (local only, password `password123`): `admin@example.com`,
 `harbourview@example.com` (owner), `writer.harbourview@example.com` (staff),
 `lakeside@example.com`, `basinroad@example.com` (paused shop).
+
+## Deploying the database to Railway
+
+1. In Railway, add a **PostgreSQL** service to the project.
+2. Generate a strong password for the app's login role.
+3. From your machine, using the Postgres service's public `DATABASE_URL`:
+   ```sh
+   DATABASE_URL='<railway public url>' APP_DB_PASSWORD='<generated>' npm run migrate
+   ```
+   This applies the schema and enables `squeezein_app`. **Do not load `db/seed.sql`**: it
+   creates fake logins with a known password, including an admin.
+4. Create your admin login once the app's sign-up exists, then add a row for it to `admins`.
+
+Once the Next.js app exists, the app service on Railway deploys from the GitHub repo on each push.
+Set `npm run migrate` as its pre-deploy command, with `DATABASE_URL` and `APP_DB_PASSWORD` as
+variables. The app itself gets an `APP_DATABASE_URL` that connects as
+`squeezein_app:<APP_DB_PASSWORD>@<private host>`. The scheduled jobs become Railway cron services.
 
 ## Open questions that touch the schema
 
