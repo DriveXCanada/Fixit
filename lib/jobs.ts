@@ -1,6 +1,5 @@
 import 'server-only';
 import { withRole } from '@/lib/db';
-import { generateAndSendInvoices } from '@/lib/invoices';
 import { notifyExpired, notifyFeedbackRequest } from '@/lib/notify';
 
 // Scheduled work. Each job is safe to run as often as you like; the app runs
@@ -33,16 +32,6 @@ export async function sendFeedbackRequests(): Promise<number> {
   return ids.length;
 }
 
-export async function markOverdueInvoices(): Promise<number> {
-  return withRole('app_service', null, async (db) => {
-    const r = await db.query(
-      `update public.invoices set status = 'overdue'
-        where status = 'sent' and sent_at < now() - interval '30 days'`,
-    );
-    return r.rowCount ?? 0;
-  });
-}
-
 let running = false;
 
 /** Runs every job once. Skips if a run is already in progress in this process. */
@@ -53,8 +42,6 @@ export async function runScheduledJobs(): Promise<Record<string, number> | null>
     return {
       expired: await expireRequests(),
       feedbackTexts: await sendFeedbackRequests(),
-      invoices: await generateAndSendInvoices(),
-      overdue: await markOverdueInvoices(),
     };
   } finally {
     running = false;

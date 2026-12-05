@@ -18,10 +18,3 @@ export const SHOP_STATUS: Record<string, [string, string]> = {
   active: ['Active', 'bg-green-100 text-green-800'],
   paused: ['Paused', 'bg-red-100 text-red-800'],
 };
-
-export const INVOICE_STATUS: Record<string, [string, string]> = {
-  draft: ['Draft', 'bg-slate-100 text-slate-700'],
-  sent: ['Sent', 'bg-amber-100 text-amber-800'],
-  paid: ['Paid', 'bg-green-100 text-green-800'],
-  overdue: ['Overdue', 'bg-red-100 text-red-800'],
-};

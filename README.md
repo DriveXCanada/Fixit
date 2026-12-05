@@ -1,12 +1,13 @@
 # Squeeze-In
 
 A web marketplace where Halifax-area auto repair shops post open bay time and drivers book it
-online. Shops pay $4.99 per completed booking, invoiced monthly.
-Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend, Stripe
-and Mapbox are optional add-ons.
+online. Shops owe $4.99 per completed booking. **No money moves through the app**: drivers pay the
+shop directly, and the owner bills shops outside the app using the admin monthly reports.
+Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend and
+Mapbox are optional add-ons.
 
-**Build status:** all of v1 from the handover (build order steps 1–9) is in place. Texts, emails,
-card payments and street-level geocoding switch on when their keys are set (see below); until
+**Build status:** all of v1 from the handover (build order steps 1–9) is in place. Texts, emails
+and street-level geocoding switch on when their keys are set (see below); until
 then the product runs fully, with messages logged in the admin panel instead of sent.
 
 ## What's where
@@ -14,13 +15,12 @@ then the product runs fully, with messages logged in the admin panel instead of 
 | Area | Pages |
 |---|---|
 | Public site | `/` search (postal code or area, date, job type) → `/search` results with tap-to-book times → `/s/<shop>` shop page → `/book` request form → `/b/<token>` status page (linked in every text) |
-| Shop portal | `/shop/signup`, `/shop/login`, `/shop` overview, `/shop/requests` (accept / decline, countdown, live refresh), `/shop/bookings` (contacts after accepting; Completed / No-show), `/shop/jobs`, `/shop/availability`, `/shop/billing`, `/shop/profile` |
-| Admin | `/admin` dashboard, `/admin/shops` (approve, pause, reactivate), `/admin/bookings` (search, status history), `/admin/invoices` (create, email, mark paid / overdue), `/admin/feedback` (no-show disputes first), `/admin/messages` (every text and email) |
+| Shop portal | `/shop/signup`, `/shop/login`, `/shop` overview, `/shop/requests` (accept / decline, countdown, live refresh), `/shop/bookings` (contacts after accepting; Completed / No-show), `/shop/jobs`, `/shop/availability`, `/shop/billing` (monthly totals, no payment), `/shop/profile` |
+| Admin | `/admin` dashboard, `/admin/shops` (approve, pause, reactivate), `/admin/bookings` (search, status history), `/admin/reports` (per-shop monthly numbers, CSV downloads), `/admin/feedback` (no-show disputes first), `/admin/messages` (every text and email) |
 
 Scheduled jobs run inside the app every minute (`lib/startup.ts`, `lib/jobs.ts`): expire
 unanswered requests and text the driver; send the "How was your service?" text 2 hours after an
-appointment; on the 1st, create and email last month's invoices; mark invoices overdue 30 days
-after sending. All are safe to re-run. `POST /api/cron/run` with `Authorization: Bearer
+appointment. Both are safe to re-run. `POST /api/cron/run` with `Authorization: Bearer
 $CRON_SECRET` triggers them from outside if you ever need to.
 
 ## Railway variables
@@ -30,20 +30,25 @@ $CRON_SECRET` triggers them from outside if you ever need to.
 | `DATABASE_URL` | yes | `${{Postgres.DATABASE_URL}}`. Used for migrations only. |
 | `APP_DB_PASSWORD` | yes | Password for the app's restricted `squeezein_app` login. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for the admin panel | Creates (or updates) this login as an admin on each start. Password 10+ characters. |
-| `E_TRANSFER_EMAIL` | recommended | Where shops send Interac e-Transfers; printed on invoices. |
 | `DEMO_DATA` | optional | `on` always loads demo shops; `off` never does. Unset: demo loads while there are no real active shops, until an admin removes it. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | for real texts | `TWILIO_FROM` is the Canadian number (+1902…) or a Messaging Service SID (MG…). Point the number's incoming-message webhook at `https://<domain>/api/twilio/inbound` for feedback replies. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | for real emails | `EMAIL_FROM` like `Squeeze-In <hello@yourdomain.ca>` on a domain verified in Resend. |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | for card payments | Each invoice gets a payment link. Add a webhook for `checkout.session.completed` at `https://<domain>/api/stripe/webhook`. |
 | `MAPBOX_TOKEN` | optional | Street-level geocoding of shop addresses. Without it, distances use postal-area centres. |
-| `TAX_RATE` | when HST-registered | `0.15` adds HST to new invoices. |
 | `REQUEST_EXPIRY_MINUTES` | optional | How long shops have to answer (default 60). |
 | `APP_URL` | optional | Public URL for links in texts. Defaults to Railway's public domain. |
+
+## Monthly reports (for billing shops yourself)
+
+Admin → **Monthly reports** shows, per shop for any month: completed bookings and the amount at
+$4.99 each, no-shows, no-shows the driver disputes, past bookings the shop hasn't marked yet,
+declined, expired and total requests. Two CSV downloads: shop totals (one row per shop plus a
+total) and a booking list (one row per completed or no-show booking, no driver contact details).
+Shops see their own monthly totals under **Monthly totals** in the portal.
 
 ## Demo data
 
 Four demo shops ("(demo)" in the name, made-up addresses, 555-01xx numbers) with jobs, weekly open
-time and bookings in every state, plus last month's invoices and a no-show dispute. The shop login
+time and bookings in every state (this month and last), plus a no-show dispute. The shop login
 page shows one-click "Try a demo shop" buttons while demo data is loaded. Texts and emails for
 demo bookings are only logged, never sent. Admin → Dashboard has **Reset demo data** (fresh
 pending requests, which expire after about an hour) and **Remove demo data for launch**.
@@ -71,7 +76,7 @@ commit;
 |---|---|---|
 | `app_anon` | public site, status page | applies; no table access at all |
 | `app_authenticated` | shop portal and admin panel, with `app.user_id` set from the session | applies |
-| `app_service` | cron jobs, Twilio/Stripe webhooks, booking form submit, login | bypassed: server-side code only |
+| `app_service` | cron jobs, Twilio webhook, booking form submit, login | bypassed: server-side code only |
 
 If code forgets to pick a role, queries fail with "permission denied" instead of seeing
 everything. The owner connection (`DATABASE_URL`) is used only by `npm run migrate`.
@@ -84,7 +89,7 @@ everything. The owner connection (`DATABASE_URL`) is used only by `npm run migra
 | `shop_booking_inbox` view | `security_invoker`, so it runs under the caller's RLS. Contact columns are `NULL` until the booking is accepted, and `contact_visible` says which. |
 | `public_token` not granted to shops | The token in the driver's status link isn't readable by shops. |
 | Anon has no table access | The public site uses `public_shops`, `public_jobs`, `search_openings`, `available_start_times` and `get_booking_status(token)`, which return public data only. |
-| Booking creation is server-only | `create_booking_request`, `expire_pending_bookings` and `generate_monthly_invoices` can only be called as `app_service`, from route handlers and cron jobs. |
+| Booking creation is server-only | `create_booking_request` and `expire_pending_bookings` can only be called as `app_service`, from route handlers and cron jobs. `admin_monthly_report` refuses anyone who isn't an admin. |
 
 The free-text `problem` field is visible before acceptance, so a driver could type a phone
 number into it. The booking form should say not to.
@@ -101,9 +106,9 @@ from those paths to a shop before acceptance.
 | Booking form submit (server) | `create_booking_request(...)`: re-checks the slot under a per-shop lock |
 | Status page | `get_booking_status(token)` |
 | Requests inbox / bookings | `shop_booking_inbox` view; `accept_booking`, `decline_booking`, `mark_booking_outcome` |
-| Shop billing | `shop_billing_tally` view, `invoices` |
+| Shop monthly totals | the shop's own `bookings` rows (RLS) |
+| Admin monthly report | `admin_monthly_report(month)` |
 | Cron, every 5 min | `expire_pending_bookings()`: returns the IDs to text |
-| Cron, 1st of month | `generate_monthly_invoices(month, rate_cents, tax_rate)`: safe to re-run |
 | Admin pause / reactivate | `admin_set_shop_status(shop_id, status)` |
 | Admin feedback | `no_show_disputes` view, `feedback.served` |
 
@@ -122,22 +127,23 @@ are Halifax wall-clock time.
 - **`shops.status`** has a third value, `pending`: new sign-ups stay off the public site until an
   admin activates them. Otherwise anyone could sign up as a "shop", accept requests and collect
   drivers' phone numbers.
-- **`bookings.invoice_id`** records which invoice billed each booking. That keeps re-runs
-  idempotent, and a booking marked completed after the 1st goes on the next invoice.
 - **`admins`** table for the admin role, and **`users`** (email, bcrypt `password_hash`) for shop
   and admin logins. Drivers have no accounts. The password hash is readable only as `app_service`.
-- Money is stored in cents. The $4.99 rate is `private.booking_rate_cents()`, copied into each
-  invoice's `rate_cents`.
+- **No invoices table.** The handover's monthly invoices, e-transfer and Stripe payments were
+  removed (migration `20261205020000`): the owner bills shops directly. The report counts by
+  appointment date with current statuses, so a booking marked completed after the month ends
+  still shows in its appointment's month; check "Not marked" before billing.
+- The $4.99 rate is `private.booking_rate_cents()` (in cents).
 
 ## Layout
 
 ```
-app/                       pages: public site, /shop portal, /admin, /api (health, cron, Twilio, Stripe)
+app/                       pages: public site, /shop portal, /admin, /api (health, cron, Twilio)
 lib/db.ts                  withRole(): the only way app code queries the database
 lib/auth.ts                login, sessions
 lib/notify.ts, messaging.ts  texts and emails (sent, or logged without a provider)
 lib/jobs.ts, startup.ts    scheduled jobs, admin bootstrap, demo loading
-lib/invoices.ts, stripe.ts invoice emails and card payment links
+lib/reports.ts             monthly report and CSV export
 lib/demo.ts                demo data
 db/migrations/*.sql        schema: tables, roles, grants, RLS, views, functions
 db/seed.sql                LOCAL ONLY test data (known passwords)
@@ -187,4 +193,4 @@ step; app code must only query through `withRole()`.
 - Driver cancellation: `cancelled` and `cancelled_at` exist, with no screen yet. Cancelled
   bookings hide the contact.
 - Bookings need 30 minutes' lead time (in `available_start_times`), so a shop can answer first.
-- HST: set `TAX_RATE=0.15` once registered.
+- HST: not handled in the app; add it on your own invoices to shops if registered.

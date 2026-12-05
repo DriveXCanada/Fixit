@@ -6,7 +6,7 @@ import { withRole } from '@/lib/db';
 // message in outbound_messages (admin → Messages). Without a provider, or for
 // demo bookings and 555-01xx numbers, the message is only logged.
 
-type Meta = { kind: string; bookingId?: string | null; invoiceId?: string | null; logOnly?: boolean };
+type Meta = { kind: string; bookingId?: string | null; logOnly?: boolean };
 
 const FICTIONAL = /^\+1\d{3}55501\d{2}$/;
 
@@ -17,9 +17,9 @@ async function record(
   await withRole('app_service', null, (db) =>
     db.query(
       `insert into public.outbound_messages
-         (channel, kind, to_address, subject, body, booking_id, invoice_id, status, provider_id, error)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [channel, meta.kind, to, subject, body, meta.bookingId ?? null, meta.invoiceId ?? null, status, providerId, error],
+         (channel, kind, to_address, subject, body, booking_id, status, provider_id, error)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [channel, meta.kind, to, subject, body, meta.bookingId ?? null, status, providerId, error],
     ),
   );
 }

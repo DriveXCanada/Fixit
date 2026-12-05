@@ -32,7 +32,7 @@ export function ProfileFields({ shop, disabled }: { shop?: Shop | null; disabled
              defaultValue={formatPhone(shop?.notify_sms_phone)}
              hint="Requests expire if you don't answer in time, so use a phone someone watches." disabled={disabled} />
       <Field name="billing_email" label="Billing email" type="email" defaultValue={shop?.billing_email}
-             hint="Monthly invoices and new-request emails go here." disabled={disabled} />
+             hint="New-request emails and billing contact." disabled={disabled} />
       <label className="block">
         <span className="label">Hours<span className="font-normal text-slate-500"> (optional)</span></span>
         <textarea className="input" name="hours" rows={2} defaultValue={shop?.hours ?? ''}

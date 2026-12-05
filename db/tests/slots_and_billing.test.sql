@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap;
 
-select plan(22);
+select plan(23);
 
 -- Constants: d = a day one week out (Halifax), ms = start of this month (Halifax).
 create temp table _c on commit drop as
@@ -119,43 +119,34 @@ from _c, lateral (values
 insert into public.feedback (booking_id, reply_text, served)
 values ('f3000000-0000-4000-8000-000000000003', 'Yes they fixed it, thanks', 'yes');
 
-set local role app_service;
-create temp table _inv on commit drop as
-  select * from public.generate_monthly_invoices((select (ms - interval '1 month')::date from _c), 499, 0.15)
-  where shop_id = 'f1000000-0000-4000-8000-00000000000a';
-reset role;
-
-select is((select completed_count from _inv), 2, 'invoice counts only last month''s completed bookings');
-select is((select total_cents from _inv), 1148, '2 x $4.99 + 15% HST = $11.48');
-
-set local role app_service;
-select is((select count(*)::int from public.generate_monthly_invoices((select (ms - interval '1 month')::date from _c))
-           where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 0,
-  're-running the month creates nothing');
-reset role;
-
 -- Shop owner
 select set_config('app.user_id', 'f0000000-0000-4000-8000-0000000000a1', true);
 set local role app_authenticated;
-
-select is((select unbilled_completed from public.shop_billing_tally where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 1,
-  'tally: this month''s completed booking is unbilled');
-select is((select unbilled_cents_before_tax from public.shop_billing_tally where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 499,
-  'tally: amount owing so far');
-update public.invoices set status = 'paid', paid_via = 'card', paid_at = now()
- where shop_id = 'f1000000-0000-4000-8000-00000000000a';
+select throws_ok($$ select * from public.admin_monthly_report(current_date) $$, '42501', null,
+  'shops cannot run the monthly report');
 select is((select count(*)::int from public.no_show_disputes where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 0,
   'shop cannot see no-show disputes');
 reset role;
 
-select is((select status from public.invoices where id = (select invoice_id from _inv)), 'draft'::public.invoice_status,
-  'shop cannot mark its own invoice paid');
+set local role app_anon;
+select throws_ok($$ select * from public.admin_monthly_report(current_date) $$, '42501', null,
+  'anon cannot run the monthly report');
+reset role;
 
 -- Admin
 select set_config('app.user_id', 'f0000000-0000-4000-8000-0000000000c1', true);
 set local role app_authenticated;
 select is((select count(*)::int from public.no_show_disputes where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 1,
   'admin sees the no-show the driver says was served');
+create temp table _rep on commit drop as
+  select * from public.admin_monthly_report((select (ms - interval '1 month')::date from _c))
+  where shop_id = 'f1000000-0000-4000-8000-00000000000a';
+select is((select completed from _rep), 2, 'report counts only that month''s completed bookings');
+select is((select no_show from _rep), 1, 'report counts no-shows');
+select is((select disputes from _rep), 1, 'report flags the disputed no-show');
+select is((select fee_cents from _rep), 998, 'report: 2 x $4.99');
+select is((select completed from public.admin_monthly_report((select ms::date from _c))
+           where shop_id = 'f1000000-0000-4000-8000-00000000000a'), 1, 'this month is separate');
 reset role;
 
 select * from finish();

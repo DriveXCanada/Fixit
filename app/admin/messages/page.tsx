@@ -11,7 +11,7 @@ type Row = {
 
 const KIND: Record<string, string> = {
   request_received: 'Driver: request sent', shop_new_request: 'Shop: new request', confirmed: 'Driver: confirmed',
-  declined: 'Driver: declined', expired: 'Driver: expired', feedback_request: 'Driver: feedback text', invoice: 'Shop: invoice',
+  declined: 'Driver: declined', expired: 'Driver: expired', feedback_request: 'Driver: feedback text', invoice: 'Shop: invoice (old)',
 };
 
 export default async function AdminMessages() {

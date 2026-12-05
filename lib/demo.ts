@@ -105,10 +105,8 @@ export async function demoShopLogins(): Promise<{ email: string; name: string }[
 async function deleteDemo(db: pg.PoolClient): Promise<void> {
   await db.query(
     `delete from public.outbound_messages
-      where booking_id in (select b.id from public.bookings b join public.shops s on s.id = b.shop_id where s.slug like 'demo-%')
-         or invoice_id in (select i.id from public.invoices i join public.shops s on s.id = i.shop_id where s.slug like 'demo-%')`,
+      where booking_id in (select b.id from public.bookings b join public.shops s on s.id = b.shop_id where s.slug like 'demo-%')`,
   );
-  await db.query(`delete from public.invoices where shop_id in (select id from public.shops where slug like 'demo-%')`);
   await db.query(`delete from public.bookings where shop_id in (select id from public.shops where slug like 'demo-%')`);
   await db.query(`delete from public.shops where slug like 'demo-%'`);
   await db.query(`delete from public.users where email like '%.demo@example.com'`);
@@ -267,38 +265,5 @@ export async function loadDemoData(): Promise<void> {
     await add('basin', 'inspection', await at(d2, '10:00'), 'confirmed');
     await add('basin', 'oil', await lastMonth(10, '08:00'), 'completed');
     await add('clayton', 'oil', await thisMonthPast(28), 'completed');
-
-    // Last month's invoices: Harbourview sent (owing), Lakeside paid by e-transfer.
-    // Built directly (not with generate_monthly_invoices) so real shops are never touched.
-    const { rows: invoices } = await db.query<{ invoice_id: string; shop_id: string }>(
-      `with counts as (
-         select b.shop_id, count(*)::int as n
-           from public.bookings b join public.shops s on s.id = b.shop_id
-          where s.slug like 'demo-%' and b.status = 'completed' and b.invoice_id is null and b.start_at < $1
-          group by b.shop_id
-       )
-       insert into public.invoices (shop_id, month, completed_count, rate_cents, subtotal_cents, total_cents)
-       select shop_id, date_trunc('month', ($1::timestamptz at time zone 'America/Halifax') - interval '1 day')::date,
-              n, private.booking_rate_cents(), n * private.booking_rate_cents(), n * private.booking_rate_cents()
-         from counts
-       returning id as invoice_id, shop_id`,
-      [t.month_start],
-    );
-    for (const inv of invoices) {
-      await db.query(
-        `update public.bookings set invoice_id = $1
-          where shop_id = $2 and status = 'completed' and invoice_id is null and start_at < $3`,
-        [inv.invoice_id, inv.shop_id, t.month_start],
-      );
-      const paid = inv.shop_id === ids.lakeside.shop;
-      await db.query(
-        `update public.invoices
-            set status = $2::text::public.invoice_status, sent_at = $3::timestamptz + interval '2 hours',
-                paid_via = case when $2::text = 'paid' then 'etransfer'::public.payment_method end,
-                paid_at = case when $2::text = 'paid' then $3::timestamptz + interval '3 days' end
-          where id = $1`,
-        [inv.invoice_id, paid ? 'paid' : 'sent', t.month_start],
-      );
-    }
   });
 }

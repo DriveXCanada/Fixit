@@ -8,7 +8,7 @@ type Row = {
   id: string; status: string; start_at: Date; requested_at: Date; responded_at: Date | null; expires_at: Date;
   completed_at: Date | null; no_show_at: Date | null; cancelled_at: Date | null; feedback_sent_at: Date | null;
   shop_name: string; job_name: string; vehicle: string; problem: string | null;
-  customer_name: string; customer_phone: string; invoiced: boolean;
+  customer_name: string; customer_phone: string;
 };
 
 export default async function AdminBookings({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
@@ -20,7 +20,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
       `select b.id, b.status, b.start_at, b.requested_at, b.responded_at, b.expires_at, b.completed_at, b.no_show_at,
               b.cancelled_at, b.feedback_sent_at, s.name as shop_name, j.name as job_name,
               concat_ws(' ', b.vehicle_year::text, b.vehicle_make, b.vehicle_model) as vehicle, b.problem,
-              c.customer_name, c.customer_phone, b.invoice_id is not null as invoiced
+              c.customer_name, c.customer_phone
          from public.bookings b
          join public.shops s on s.id = b.shop_id
          join public.jobs j on j.id = b.job_id
@@ -60,7 +60,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
           <li key={r.id} className="card space-y-1 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold">{formatDateTime(r.start_at)} · {r.shop_name} · {r.job_name}</span>
-              <span className="flex items-center gap-2">{r.invoiced && <span className="text-xs text-slate-500">invoiced</span>}<Pill status={r.status} /></span>
+              <Pill status={r.status} />
             </div>
             <p className="text-slate-600">{r.customer_name} · {formatPhone(r.customer_phone)} · {r.vehicle || 'no vehicle'}{r.problem ? ` · “${r.problem}”` : ''}</p>
             <p className="text-xs text-slate-500">{history(r).map(([l, t]) => `${l} ${formatDateTime(t)}`).join(' → ')}</p>

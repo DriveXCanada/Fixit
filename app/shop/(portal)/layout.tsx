@@ -15,7 +15,7 @@ export default async function PortalLayout({ children }: { children: React.React
     { href: '/shop/bookings', label: 'Bookings', badge: counts?.needs_outcome },
     { href: '/shop/jobs', label: 'Jobs' },
     { href: '/shop/availability', label: 'Availability' },
-    { href: '/shop/billing', label: 'Billing' },
+    { href: '/shop/billing', label: 'Monthly totals' },
     { href: '/shop/profile', label: 'Profile' },
   ];
 

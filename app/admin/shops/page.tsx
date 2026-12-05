@@ -9,7 +9,7 @@ import { setShopStatus } from '../actions';
 type Row = {
   id: string; name: string; slug: string; city: string; phone: string; billing_email: string; status: string;
   owner_email: string; created_at: Date; jobs: number; completed_this_month: number; completed_total: number;
-  pending_requests: number; unmarked: number; owing_cents: number;
+  pending_requests: number; unmarked: number;
 };
 
 export default async function AdminShops() {
@@ -22,8 +22,7 @@ export default async function AdminShops() {
                  and b.start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as completed_this_month,
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'completed') as completed_total,
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'pending' and b.expires_at > now()) as pending_requests,
-              (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.start_at <= now()) as unmarked,
-              (select coalesce(sum(total_cents), 0)::int from public.invoices i where i.shop_id = s.id and i.status in ('sent', 'overdue')) as owing_cents
+              (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.start_at <= now()) as unmarked
          from public.shops s join public.users u on u.id = s.owner_user_id
         order by case s.status when 'pending' then 0 when 'active' then 1 else 2 end, s.name`,
     );
@@ -45,7 +44,7 @@ export default async function AdminShops() {
           <p className="text-sm">
             {s.jobs} jobs · {s.completed_this_month} completed this month · {s.completed_total} completed all-time ·{' '}
             {s.pending_requests} pending · <span className={s.unmarked ? 'font-semibold text-red-700' : ''}>{s.unmarked} unmarked</span> ·{' '}
-            <span className={s.owing_cents ? 'font-semibold' : ''}>{money(s.owing_cents)} owing</span>
+            {money(s.completed_this_month * 499)} this month
           </p>
           <div className="flex gap-2">
             {s.status !== 'active' && (

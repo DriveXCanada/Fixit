@@ -1,8 +1,7 @@
 import 'server-only';
 
 // Everything optional falls back to a working demo: messages are logged to
-// the admin outbox instead of sent, invoices go out without a card link, and
-// locations come from the postal-code table in lib/geo.ts.
+// the admin outbox instead of sent, and locations come from the postal-code table in lib/geo.ts.
 
 export function appUrl(): string {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
@@ -19,15 +18,7 @@ export const config = {
     process.env.RESEND_API_KEY && process.env.EMAIL_FROM
       ? { key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM }
       : null,
-  stripe: () => (process.env.STRIPE_SECRET_KEY ? { key: process.env.STRIPE_SECRET_KEY } : null),
-  stripeWebhookSecret: () => process.env.STRIPE_WEBHOOK_SECRET ?? null,
   mapboxToken: () => process.env.MAPBOX_TOKEN ?? null,
-  etransferEmail: () => process.env.E_TRANSFER_EMAIL ?? null,
-  /** HST as a fraction, e.g. 0.15. 0 until registered. */
-  taxRate: () => {
-    const r = Number(process.env.TAX_RATE ?? '0');
-    return Number.isFinite(r) && r >= 0 && r < 1 ? r : 0;
-  },
   /** Minutes a shop has to answer a request. */
   requestExpiryMinutes: () => {
     const m = Number(process.env.REQUEST_EXPIRY_MINUTES ?? '60');

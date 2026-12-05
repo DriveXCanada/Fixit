@@ -31,10 +31,24 @@ export function formatDateTime(d: Date | string): string {
 export function ymd(d: Date | string = new Date()): string {
   return ymdFmt.format(toDate(d));
 }
-/** "November 2026" for an invoice month (a YYYY-MM-DD or Date at month start) */
+/** "November 2026" for a month (a YYYY-MM or YYYY-MM-DD, or a Date at month start) */
 export function formatMonth(d: Date | string): string {
   const s = typeof d === 'string' ? d : d.toISOString();
-  return monthFmt.format(new Date(`${s.slice(0, 10)}T12:00:00Z`));
+  return monthFmt.format(new Date(`${s.slice(0, 7)}-01T12:00:00Z`));
+}
+/** YYYY-MM for the Halifax month `offset` months from now (0 = this month). */
+export function monthKey(offset = 0): string {
+  const [y, m] = ymd().split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + offset, 1));
+  return d.toISOString().slice(0, 7);
+}
+export function isMonthKey(s: string | undefined | null): s is string {
+  return !!s && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+}
+/** Shift a YYYY-MM key by n months. */
+export function shiftMonth(key: string, n: number): string {
+  const [y, m] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
 }
 export function addDays(ymdStr: string, n: number): string {
   const d = new Date(`${ymdStr}T12:00:00Z`);

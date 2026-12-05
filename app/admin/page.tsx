@@ -4,12 +4,13 @@ import { requireAdmin } from '@/lib/admin';
 import { config } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { demoShopLogins } from '@/lib/demo';
-import { money } from '@/lib/time';
+import { monthKey, money } from '@/lib/time';
 import { removeDemo, resetDemo, runJobsNow } from './actions';
 
 type Stats = {
   active_shops: number; pending_shops: number; paused_shops: number;
-  by_status: Record<string, number> | null; unmarked: number; owing_cents: number; unbilled_cents: number;
+  by_status: Record<string, number> | null; unmarked: number; completed_this_month: number; fee_this_month_cents: number;
+  completed_last_month: number; fee_last_month_cents: number;
   disputes: number;
 };
 
@@ -26,19 +27,20 @@ export default async function AdminDashboard() {
              where start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax'
              group by status) x) as by_status,
          (select count(*)::int from public.bookings where status = 'confirmed' and start_at <= now()) as unmarked,
-         (select coalesce(sum(total_cents), 0)::int from public.invoices where status in ('sent', 'overdue')) as owing_cents,
-         (select count(*)::int * private.booking_rate_cents() from public.bookings where status = 'completed' and invoice_id is null) as unbilled_cents,
+         (select sum(completed)::int from public.admin_monthly_report((now() at time zone 'America/Halifax')::date)) as completed_this_month,
+         (select sum(fee_cents)::int from public.admin_monthly_report((now() at time zone 'America/Halifax')::date)) as fee_this_month_cents,
+         (select sum(completed)::int from public.admin_monthly_report(((now() at time zone 'America/Halifax') - interval '1 month')::date)) as completed_last_month,
+         (select sum(fee_cents)::int from public.admin_monthly_report(((now() at time zone 'America/Halifax') - interval '1 month')::date)) as fee_last_month_cents,
          (select count(*)::int from public.no_show_disputes) as disputes`,
     );
     return rows[0];
   });
   const demos = await demoShopLogins();
+  const lastMonth = monthKey(-1);
   const providers = [
     ['Texts (Twilio)', !!config.twilio(), 'texts are logged under Messages instead of sent'],
     ['Email (Resend)', !!config.resend(), 'emails are logged under Messages instead of sent'],
-    ['Card payments (Stripe)', !!config.stripe(), 'invoices go out without a pay-by-card link'],
     ['Street-level geocoding (Mapbox)', !!config.mapboxToken(), 'distances use the centre of each postal area'],
-    ['E-transfer address (E_TRANSFER_EMAIL)', !!config.etransferEmail(), 'invoices have no e-transfer instructions'],
   ] as const;
   const statuses = ['pending', 'confirmed', 'completed', 'no_show', 'declined', 'expired', 'cancelled'];
 
@@ -53,8 +55,8 @@ export default async function AdminDashboard() {
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat n={s.active_shops} label="active shops" href="/admin/shops" />
         <Stat n={s.pending_shops} label="shops awaiting review" href="/admin/shops" />
-        <Stat n={money(s.owing_cents)} label="invoiced, unpaid" href="/admin/invoices" />
-        <Stat n={money(s.unbilled_cents)} label="completed, not yet invoiced" />
+        <Stat n={money(s.fee_this_month_cents ?? 0)} label={`${s.completed_this_month ?? 0} completed this month`} href="/admin/reports" />
+        <Stat n={money(s.fee_last_month_cents ?? 0)} label={`${s.completed_last_month ?? 0} completed last month`} href={`/admin/reports?month=${lastMonth}`} />
         <Stat n={s.unmarked} label="past bookings not marked" href="/admin/bookings?status=confirmed" />
         <Stat n={s.disputes} label="no-show disputes" href="/admin/feedback" />
         <Stat n={s.paused_shops} label="paused shops" href="/admin/shops" />
@@ -74,8 +76,7 @@ export default async function AdminDashboard() {
       <section className="card space-y-3">
         <h2 className="font-semibold">Scheduled jobs</h2>
         <p className="text-sm text-slate-600">
-          Every minute the app expires unanswered requests, sends feedback texts 2 hours after appointments,
-          creates last month&apos;s invoices, and marks invoices overdue when they are still unpaid 30 days after sending.
+          Every minute the app expires unanswered requests and sends feedback texts 2 hours after appointments.
         </p>
         <ActionForm action={runJobsNow} submitLabel="Run them now" pendingLabel="Running…" variant="secondary" />
       </section>
