@@ -1,4 +1,4 @@
-import { ownerDatabaseUrl, withRole } from '@/lib/db';
+import { appDatabaseName, ownerDatabaseUrl, rawDatabaseUrl, withRole } from '@/lib/db';
 import { lastMigrate } from '@/lib/startup';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +43,7 @@ async function details() {
   const settings = {
     DATABASE_URL: dbu === undefined ? 'missing' : dbu.trim() === '' ? 'set but EMPTY (reference points nowhere)' : 'set',
     database_connection_found: !!ownerDatabaseUrl(),
+    app_database: rawDatabaseUrl() ? appDatabaseName(rawDatabaseUrl()!) : null,
     // Names only, never values: shows what this service can see.
     database_variable_names: Object.keys(process.env).filter((k) => /^(DATABASE|PG|POSTGRES)/i.test(k)).sort(),
     railway_service: process.env.RAILWAY_SERVICE_NAME ?? null,

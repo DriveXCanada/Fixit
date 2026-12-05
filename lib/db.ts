@@ -16,7 +16,7 @@ export type DbRole = 'app_anon' | 'app_authenticated' | 'app_service';
  * The owner connection string. DATABASE_URL normally; if a reference was
  * added under another name, Railway's other Postgres variables work too.
  */
-export function ownerDatabaseUrl(): string | null {
+export function rawDatabaseUrl(): string | null {
   const e = process.env;
   for (const v of [e.DATABASE_URL, e.DATABASE_PRIVATE_URL, e.POSTGRES_URL, e.DATABASE_PUBLIC_URL]) {
     if (v && v.trim()) return v.trim();
@@ -31,6 +31,26 @@ export function ownerDatabaseUrl(): string | null {
     return u.toString();
   }
   return null;
+}
+
+/**
+ * Railway's Postgres comes with one database, "railway", which may already
+ * hold other tables. Squeeze-In keeps its own database, "squeezein", on the
+ * same server (scripts/migrate.mjs creates it). Any other database name in
+ * the URL (local development, tests) is used as given. SQUEEZEIN_DATABASE
+ * overrides the name.
+ */
+export function appDatabaseName(raw: string): string {
+  const current = decodeURIComponent(new URL(raw).pathname.replace(/^\//, ''));
+  return process.env.SQUEEZEIN_DATABASE || (current === 'railway' || current === '' ? 'squeezein' : current);
+}
+
+export function ownerDatabaseUrl(): string | null {
+  const raw = rawDatabaseUrl();
+  if (!raw) return null;
+  const u = new URL(raw);
+  u.pathname = `/${encodeURIComponent(appDatabaseName(raw))}`;
+  return u.toString();
 }
 
 function appConnectionString(): string {

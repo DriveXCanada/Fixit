@@ -28,6 +28,7 @@ $CRON_SECRET` triggers them from outside if you ever need to.
 | Variable | Needed? | What it does |
 |---|---|---|
 | `DATABASE_URL` | yes | A reference to `${{Postgres.DATABASE_URL}}`. The app applies migrations with it on start, and derives the restricted `squeezein_app` login from it. |
+| `SQUEEZEIN_DATABASE` | optional | Database name for Squeeze-In's tables. Default: `squeezein` when the URL points at Railway's default `railway` database (created automatically, so other tables there are never touched); otherwise the URL's own database. |
 | `APP_DB_PASSWORD` | optional | Overrides the derived password for `squeezein_app`. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for the admin panel | Creates (or updates) this login as an admin on each start. Password 10+ characters. |
 | `DEMO_DATA` | optional | `on` always loads demo shops; `off` never does. Unset: demo loads while there are no real active shops, until an admin removes it. |

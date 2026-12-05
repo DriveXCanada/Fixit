@@ -15,8 +15,8 @@ import { createHash } from 'node:crypto';
 import pg from 'pg';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations');
-// Same lookup as ownerDatabaseUrl() in lib/db.ts.
-function ownerDatabaseUrl() {
+// Same lookups as rawDatabaseUrl() / appDatabaseName() in lib/db.ts.
+function rawDatabaseUrl() {
   const e = process.env;
   for (const v of [e.DATABASE_URL, e.DATABASE_PRIVATE_URL, e.POSTGRES_URL, e.DATABASE_PUBLIC_URL]) {
     if (v && v.trim()) return v.trim();
@@ -32,10 +32,32 @@ function ownerDatabaseUrl() {
   }
   return null;
 }
-const url = ownerDatabaseUrl();
-if (!url) {
+const raw = rawDatabaseUrl();
+if (!raw) {
   console.error('DATABASE_URL is not set: add it to the app service as a reference to the Postgres DATABASE_URL');
   process.exit(1);
+}
+const current = decodeURIComponent(new URL(raw).pathname.replace(/^\//, ''));
+const dbName = process.env.SQUEEZEIN_DATABASE || (current === 'railway' || current === '' ? 'squeezein' : current);
+const target = new URL(raw);
+target.pathname = `/${encodeURIComponent(dbName)}`;
+const url = target.toString();
+
+// Create Squeeze-In's own database on the server if it isn't there yet.
+if (dbName !== current) {
+  const admin = new pg.Client({ connectionString: raw });
+  await admin.connect();
+  try {
+    const { rowCount } = await admin.query('select 1 from pg_database where datname = $1', [dbName]);
+    if (!rowCount) {
+      await admin.query(`create database ${admin.escapeIdentifier(dbName)}`);
+      console.log(`created database ${dbName}`);
+    }
+  } catch (err) {
+    if (err.code !== '42P04') throw err; // created by a concurrent run
+  } finally {
+    await admin.end();
+  }
 }
 
 const appPassword = process.env.APP_DB_PASSWORD
