@@ -62,3 +62,17 @@ export function isYmd(s: string | undefined | null): s is string {
 export function money(cents: number): string {
   return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(cents / 100);
 }
+
+/** "$79.99 + tax" or "From $79.99 + tax"; null when the shop hasn't set a price. */
+export function priceText(cents: number | null | undefined, isFrom = false): string | null {
+  if (cents == null) return null;
+  return `${isFrom ? 'From ' : ''}${money(cents)} + tax`;
+}
+
+/** "79.99", "$79.99", "80" → cents. "" → null (no price). NaN when it isn't a price. */
+export function parsePrice(input: string): number | null {
+  const s = input.replace(/[$,\s]/g, '');
+  if (!s) return null;
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(s)) return NaN;
+  return Math.round(Number(s) * 100);
+}

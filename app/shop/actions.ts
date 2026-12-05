@@ -25,6 +25,7 @@ import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
 import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
+import { parsePrice } from '@/lib/time';
 
 // ---------------------------------------------------------------------------
 // Profile fields shared by sign-up and the profile page
@@ -224,7 +225,12 @@ function readJob(form: FormData) {
   if (!Number.isInteger(duration) || duration < 15 || duration > 480) {
     return { error: 'Duration must be between 15 and 480 minutes.' } as const;
   }
-  return { name, category, duration, active: form.get('active') !== null };
+  const price = parsePrice(str(form, 'price'));
+  if (Number.isNaN(price) || (price != null && price > 10_000_000)) {
+    return { error: 'Enter the price as a number, like 79.99, or leave it blank.' } as const;
+  }
+  const priceIsFrom = price != null && form.get('price_is_from') !== null;
+  return { name, category, duration, price, priceIsFrom, active: form.get('active') !== null };
 }
 
 export async function createJob(form: FormData): Promise<ActionResult> {
@@ -234,8 +240,9 @@ export async function createJob(form: FormData): Promise<ActionResult> {
   try {
     await withRole('app_authenticated', user.id, (db) =>
       db.query(
-        'insert into public.jobs (shop_id, name, category, duration_minutes) values ($1, $2, $3, $4)',
-        [shop.id, job.name, job.category, job.duration],
+        `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [shop.id, job.name, job.category, job.duration, job.price, job.priceIsFrom],
       ),
     );
   } catch (err) {
@@ -252,8 +259,10 @@ export async function updateJob(jobId: string, form: FormData): Promise<ActionRe
   try {
     const r = await withRole('app_authenticated', user.id, (db) =>
       db.query(
-        'update public.jobs set name = $2, category = $3, duration_minutes = $4, active = $5 where id = $1',
-        [jobId, job.name, job.category, job.duration, job.active],
+        `update public.jobs set name = $2, category = $3, duration_minutes = $4, active = $5,
+                                price_cents = $6, price_is_from = $7
+          where id = $1`,
+        [jobId, job.name, job.category, job.duration, job.active, job.price, job.priceIsFrom],
       ),
     );
     if (!r.rowCount) return { error: 'Job not found.' };

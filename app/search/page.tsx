@@ -5,7 +5,7 @@ import { SiteHeader } from '@/components/site-header';
 import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
 import { locate } from '@/lib/geo';
 import { ratingsFor, searchOpenings, type Opening } from '@/lib/public-data';
-import { addDays, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
+import { addDays, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
 
 export const metadata = { title: 'Openings · Squeeze-In' };
 
@@ -32,7 +32,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     s.jobs.push(r);
     shops.set(r.shop_id, s);
   }
-  const sort = p.sort === 'rating' ? 'rating' : 'near';
+  const sort = p.sort === 'rating' || p.sort === 'price' ? p.sort : 'near';
   const ratings = await ratingsFor([...shops.keys()]);
   const list = [...shops.values()];
   if (sort === 'rating') {
@@ -40,8 +40,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     const key = (id: string) => { const r = ratings.get(id); return r?.stars != null ? Number(r.stars) : -1; };
     list.sort((a, b) => key(b.o.shop_id) - key(a.o.shop_id) || (a.o.distance_km ?? 0) - (b.o.distance_km ?? 0));
   }
+  if (sort === 'price') {
+    // Cheapest listed price first; shops that haven't listed a price go last.
+    const low = (jobs: Opening[]) => Math.min(...jobs.map((j) => j.price_cents ?? Infinity));
+    list.sort((a, b) => low(a.jobs) - low(b.jobs) || (a.o.distance_km ?? 0) - (b.o.distance_km ?? 0));
+  }
   const qs = (d: string, s: string = sort) =>
-    `/search?${new URLSearchParams({ where, date: d, type, ...(s === 'rating' ? { sort: s } : {}) })}`;
+    `/search?${new URLSearchParams({ where, date: d, type, ...(s !== 'near' ? { sort: s } : {}) })}`;
 
   return (
     <>
@@ -76,6 +81,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 {sort === 'near' ? <span className="font-semibold">Nearest</span> : <Link className="underline" href={qs(date, 'near')}>Nearest</Link>}
                 <span aria-hidden>·</span>
                 {sort === 'rating' ? <span className="font-semibold">Most reliable</span> : <Link className="underline" href={qs(date, 'rating')}>Most reliable</Link>}
+                <span aria-hidden>·</span>
+                {sort === 'price' ? <span className="font-semibold">Lowest price</span> : <Link className="underline" href={qs(date, 'price')}>Lowest price</Link>}
               </p>
             )}
             <ul className="space-y-4">
@@ -91,7 +98,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                   <ShopRatingBadge r={ratings.get(o.shop_id)} />
                   {jobs.map((j) => (
                     <div key={j.job_id}>
-                      <p className="mb-2 text-sm font-medium">{j.job_name} <span className="font-normal text-slate-500">· about {j.duration_minutes} min</span></p>
+                      <p className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-medium">
+                        <span>{j.job_name} <span className="font-normal text-slate-500">· about {j.duration_minutes} min</span></span>
+                        {priceText(j.price_cents, j.price_is_from)
+                          ? <span className="font-semibold text-ink">{priceText(j.price_cents, j.price_is_from)}</span>
+                          : <span className="font-normal text-slate-500">Price on request</span>}
+                      </p>
                       <div className="flex flex-wrap gap-2">
                         {j.start_times.map((t) => (
                           <Link key={new Date(t).toISOString()}

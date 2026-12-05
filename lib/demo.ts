@@ -22,7 +22,7 @@ type DemoShop = {
   hours: string;
   makes: string[];
   bays: number;
-  jobs: { key: string; name: string; category: string; minutes: number }[];
+  jobs: { key: string; name: string; category: string; minutes: number; price?: number; from?: boolean }[];
 };
 
 const SHOPS: DemoShop[] = [
@@ -31,10 +31,10 @@ const SHOPS: DemoShop[] = [
     postal: 'B3K 1A1', lat: 44.661, lng: -63.597, phone: '+19025550101', hours: 'Mon–Fri 8–5, Sat 9–1',
     makes: ['Honda', 'Toyota', 'Mazda', 'Ford'], bays: 2,
     jobs: [
-      { key: 'tires', name: 'Tire swap (on rims)', category: 'tires', minutes: 30 },
-      { key: 'oil', name: 'Oil change', category: 'oil_change', minutes: 45 },
-      { key: 'brakes', name: 'Brake inspection', category: 'brakes', minutes: 60 },
-      { key: 'diag', name: 'Check engine light diagnostic', category: 'diagnostic', minutes: 60 },
+      { key: 'tires', name: 'Tire swap (on rims)', category: 'tires', minutes: 30, price: 6999 },
+      { key: 'oil', name: 'Oil change', category: 'oil_change', minutes: 45, price: 7999 },
+      { key: 'brakes', name: 'Brake inspection', category: 'brakes', minutes: 60, price: 4999 },
+      { key: 'diag', name: 'Check engine light diagnostic', category: 'diagnostic', minutes: 60, price: 11999 },
     ],
   },
   {
@@ -42,9 +42,9 @@ const SHOPS: DemoShop[] = [
     postal: 'B2Y 1A1', lat: 44.672, lng: -63.567, phone: '+19025550102', hours: 'Mon–Sat 8–6',
     makes: [], bays: 3,
     jobs: [
-      { key: 'tires', name: 'Tire swap (on rims)', category: 'tires', minutes: 30 },
-      { key: 'mount', name: 'Tire mount & balance', category: 'tires', minutes: 60 },
-      { key: 'battery', name: 'Battery test & replace', category: 'battery', minutes: 30 },
+      { key: 'tires', name: 'Tire swap (on rims)', category: 'tires', minutes: 30, price: 5999 },
+      { key: 'mount', name: 'Tire mount & balance', category: 'tires', minutes: 60, price: 9999 },
+      { key: 'battery', name: 'Battery test & replace', category: 'battery', minutes: 30, price: 2999, from: true },
     ],
   },
   {
@@ -52,9 +52,9 @@ const SHOPS: DemoShop[] = [
     postal: 'B4A 1A1', lat: 44.729, lng: -63.659, phone: '+19025550103', hours: 'Mon–Fri 7:30–5',
     makes: ['Subaru', 'Hyundai', 'Kia'], bays: 2,
     jobs: [
-      { key: 'oil', name: 'Synthetic oil change', category: 'oil_change', minutes: 45 },
+      { key: 'oil', name: 'Synthetic oil change', category: 'oil_change', minutes: 45, price: 8999, from: true },
       { key: 'inspection', name: 'NS motor vehicle inspection', category: 'inspection', minutes: 90 },
-      { key: 'brakes', name: 'Front brake pads', category: 'brakes', minutes: 120 },
+      { key: 'brakes', name: 'Front brake pads', category: 'brakes', minutes: 120, price: 24999, from: true },
     ],
   },
   {
@@ -62,7 +62,7 @@ const SHOPS: DemoShop[] = [
     postal: 'B3M 1A1', lat: 44.664, lng: -63.646, phone: '+19025550104', hours: 'Mon–Sat 8–6',
     makes: [], bays: 3,
     jobs: [
-      { key: 'oil', name: 'Express oil change', category: 'oil_change', minutes: 30 },
+      { key: 'oil', name: 'Express oil change', category: 'oil_change', minutes: 30, price: 6499 },
       { key: 'tires', name: 'Seasonal tire swap', category: 'tires', minutes: 30 },
     ],
   },
@@ -168,8 +168,9 @@ export async function loadDemoData(): Promise<void> {
       const jobs: Record<string, string> = {};
       for (const j of s.jobs) {
         const { rows: [job] } = await db.query<{ id: string }>(
-          'insert into public.jobs (shop_id, name, category, duration_minutes) values ($1, $2, $3, $4) returning id',
-          [shop.id, j.name, j.category, j.minutes],
+          `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from)
+           values ($1, $2, $3, $4, $5, $6) returning id`,
+          [shop.id, j.name, j.category, j.minutes, j.price ?? null, j.from ?? false],
         );
         jobs[j.key] = job.id;
       }

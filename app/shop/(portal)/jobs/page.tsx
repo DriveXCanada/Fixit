@@ -6,10 +6,14 @@ import { createJob, removeJob, updateJob } from '../../actions';
 
 export const metadata = { title: 'Jobs · Squeeze-In' };
 
-type Job = { id: string; name: string; category: string; duration_minutes: number; active: boolean };
+type Job = {
+  id: string; name: string; category: string; duration_minutes: number; active: boolean;
+  price_cents: number | null; price_is_from: boolean;
+};
 
 function JobFields({ job }: { job?: Job }) {
   return (
+    <div className="space-y-3">
     <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
       <label className="block">
         <span className="label">Job name</span>
@@ -30,6 +34,21 @@ function JobFields({ job }: { job?: Job }) {
                min={15} max={480} step={5} defaultValue={job?.duration_minutes ?? 60} required />
       </label>
     </div>
+    <div className="grid gap-3 sm:grid-cols-[1fr_2fr] sm:items-end">
+      <label className="block">
+        <span className="label">Price before tax <span className="font-normal text-slate-500">(optional)</span></span>
+        <span className="relative block">
+          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500">$</span>
+          <input className="input pl-7" name="price" inputMode="decimal" placeholder="79.99"
+                 defaultValue={job?.price_cents != null ? (job.price_cents / 100).toFixed(2) : ''} />
+        </span>
+      </label>
+      <label className="flex items-center gap-2 pb-2 text-sm">
+        <input type="checkbox" name="price_is_from" defaultChecked={job?.price_is_from} className="h-4 w-4" />
+        Starting price (shown as &ldquo;From $…&rdquo;, final cost may be higher)
+      </label>
+    </div>
+    </div>
   );
 }
 
@@ -39,7 +58,7 @@ export default async function JobsPage() {
 
   const jobs = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<Job>(
-      `select id, name, category, duration_minutes, active from public.jobs
+      `select id, name, category, duration_minutes, active, price_cents, price_is_from from public.jobs
         where shop_id = $1 order by active desc, name`,
       [shop.id],
     );
@@ -52,7 +71,8 @@ export default async function JobsPage() {
         <h1 className="text-3xl">Jobs</h1>
         <p className="mt-1 text-sm text-slate-600">
           Drivers pick one of these when booking. The estimated time decides which start times fit
-          in your open blocks.
+          in your open blocks. Adding a pre-tax price is optional; priced jobs show it in search, and
+          drivers can sort by lowest price.
         </p>
       </div>
 

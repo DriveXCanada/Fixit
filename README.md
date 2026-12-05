@@ -54,6 +54,13 @@ Shops. The database refuses to activate a shop that hasn't approved the agreemen
 signed up earlier see an approval box on their Overview. Change `AGREEMENT_VERSION` whenever the
 wording changes. Have a lawyer review the wording before launch.
 
+## Job prices
+
+Shops can add an optional pre-tax price to each job (`jobs.price_cents`), as a set price or a
+starting price (`price_is_from`, shown as "From $…"). Prices show in search results, on the shop
+page and on the booking form, as "$79.99 + tax"; unpriced jobs say "Price on request". Search
+can sort by **Lowest price** (unpriced shops last). The app takes no payment: drivers pay the shop.
+
 ## Reliability rating (stars)
 
 Each live shop gets 1.0–5.0 stars, computed in the database (`shop_ratings` view) from its own

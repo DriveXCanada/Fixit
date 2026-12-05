@@ -3,7 +3,7 @@ import { ActionForm } from '@/components/action-form';
 import { SiteHeader } from '@/components/site-header';
 import { config } from '@/lib/config';
 import { jobWithShop } from '@/lib/public-data';
-import { formatLongDay, formatTime } from '@/lib/time';
+import { formatLongDay, formatTime, priceText } from '@/lib/time';
 import { requestBooking } from './actions';
 
 export const metadata = { title: 'Request a booking · Squeeze-In' };
@@ -29,6 +29,10 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
             <section className="card space-y-1">
               <p className="text-sm text-slate-500">You&apos;re requesting</p>
               <p className="text-lg font-semibold">{job.name}</p>
+              {job.price_cents != null && (
+                <p className="font-semibold">{priceText(job.price_cents, job.price_is_from)}
+                  <span className="font-normal text-slate-500"> · listed price, you pay the shop directly</span></p>
+              )}
               <p>{formatLongDay(startDate)} at {formatTime(startDate)}</p>
               <p className="text-slate-600">{job.shop_name} · {job.address}</p>
               <Link href={`/s/${job.shop_slug}`} className="text-sm underline">Change time</Link>

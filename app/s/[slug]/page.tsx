@@ -4,7 +4,7 @@ import { ShopRatingBadge } from '@/components/shop-rating';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
 import { ratingsFor, shopBySlug, startTimes } from '@/lib/public-data';
-import { addDays, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
+import { addDays, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
 
 export default async function ShopPage({
   params, searchParams,
@@ -40,7 +40,7 @@ export default async function ShopPage({
             <label className="block">
               <span className="label">Job</span>
               <select className="input" name="job" defaultValue={job?.id}>
-                {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} (about {j.duration_minutes} min)</option>)}
+                {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} (about {j.duration_minutes} min{priceText(j.price_cents, j.price_is_from) ? `, ${priceText(j.price_cents, j.price_is_from)}` : ''})</option>)}
               </select>
             </label>
             <label className="block">
@@ -69,11 +69,13 @@ export default async function ShopPage({
         </section>
 
         <section>
-          <h2 className="mb-2 font-semibold">Services</h2>
+          <h2 className="mb-2 font-semibold">Services &amp; prices</h2>
+          <p className="mb-2 text-xs text-slate-500">Prices are set by the shop, before tax. You pay the shop directly.</p>
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {jobs.map((j) => (
               <li key={j.id} className="flex justify-between px-4 py-2 text-sm">
-                <span>{j.name}</span><span className="text-slate-500">about {j.duration_minutes} min</span>
+                <span>{j.name} <span className="text-slate-500">· about {j.duration_minutes} min</span></span>
+                <span className={j.price_cents != null ? 'font-semibold' : 'text-slate-500'}>{priceText(j.price_cents, j.price_is_from) ?? 'Price on request'}</span>
               </li>
             ))}
           </ul>
