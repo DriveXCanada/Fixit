@@ -4,7 +4,7 @@ A web marketplace where Halifax-area auto repair shops post open bay time and dr
 online. Shops pay $4.99 per completed booking, invoiced monthly.
 Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend, Stripe.
 
-This repo is at **build step 1**: Postgres tables, row-level security and seed data. The slot math,
+This repo is at **build step 1**: Postgres tables, row-level security and seed data, plus a placeholder Next.js app so Railway has something to deploy. The slot math,
 search and invoicing rules from the handover notes are also in the database, so later steps
 call them instead of re-implementing them.
 
@@ -97,6 +97,9 @@ db/seed.sql                LOCAL ONLY: 3 fake HRM shops (1 paused), admin, staff
 db/tests/*.test.sql        pgTAP tests
 scripts/migrate.mjs        applies new migrations once each (npm run migrate)
 scripts/test-db.sh         fresh throwaway DB + migrate + seed + tests (npm run test:db)
+app/                       Next.js app (placeholder home page, /api/health)
+lib/db.ts                  withRole(): the only way app code should query
+railway.json               build, pre-deploy migrate, start, health check
 ```
 
 ## Running locally
@@ -112,22 +115,26 @@ Seed logins (local only, password `password123`): `admin@example.com`,
 `harbourview@example.com` (owner), `writer.harbourview@example.com` (staff),
 `lakeside@example.com`, `basinroad@example.com` (paused shop).
 
-## Deploying the database to Railway
+## Deploying on Railway
 
-1. In Railway, add a **PostgreSQL** service to the project.
-2. Generate a strong password for the app's login role.
-3. From your machine, using the Postgres service's public `DATABASE_URL`:
-   ```sh
-   DATABASE_URL='<railway public url>' APP_DB_PASSWORD='<generated>' npm run migrate
-   ```
-   This applies the schema and enables `squeezein_app`. **Do not load `db/seed.sql`**: it
-   creates fake logins with a known password, including an admin.
-4. Create your admin login once the app's sign-up exists, then add a row for it to `admins`.
+Railway builds the app from GitHub and runs `npm run migrate` before each deploy
+(`railway.json`), so the database schema is applied from inside Railway. One-time setup:
 
-Once the Next.js app exists, the app service on Railway deploys from the GitHub repo on each push.
-Set `npm run migrate` as its pre-deploy command, with `DATABASE_URL` and `APP_DB_PASSWORD` as
-variables. The app itself gets an `APP_DATABASE_URL` that connects as
-`squeezein_app:<APP_DB_PASSWORD>@<private host>`. The scheduled jobs become Railway cron services.
+1. In the Railway project (which already has the PostgreSQL service): **New → GitHub Repo →
+   drivexcanada/fixit**.
+2. In the new service's **Variables**, add:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference; use your Postgres service's name)
+   - `APP_DB_PASSWORD` = a long random string, letters and digits only
+3. Deploy. The pre-deploy log shows `applying 20261204000000_init_schema.sql ... ok`, and
+   `/api/health` returns `{"ok":true,"activeShops":0}`.
+4. Under **Settings → Networking**, generate a domain to open the site.
+
+Every push to the deployed branch redeploys and applies any new migrations. **Never load
+`db/seed.sql` on Railway**: it creates fake logins with a known password, including an admin.
+
+The app connects as `squeezein_app` (`lib/db.ts` builds that connection from `DATABASE_URL` and
+`APP_DB_PASSWORD`). The owner `DATABASE_URL` is in the service's variables for the migration
+step; app code must only query through `withRole()`.
 
 ## Open questions that touch the schema
 

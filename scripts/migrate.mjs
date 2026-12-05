@@ -19,6 +19,11 @@ if (!url) {
   process.exit(1);
 }
 
+if (process.env.RAILWAY_ENVIRONMENT_NAME && !process.env.APP_DB_PASSWORD) {
+  console.error('APP_DB_PASSWORD is not set: the app could not log in. Add it to the service variables.');
+  process.exit(1);
+}
+
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 
