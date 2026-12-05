@@ -1,0 +1,87 @@
+import { ActionForm } from '@/components/action-form';
+import { withRole } from '@/lib/db';
+import { JOB_CATEGORIES } from '@/lib/format';
+import { getPortalContext } from '@/lib/shop';
+import { createJob, removeJob, updateJob } from '../../actions';
+
+export const metadata = { title: 'Jobs · Squeeze-In' };
+
+type Job = { id: string; name: string; category: string; duration_minutes: number; active: boolean };
+
+function JobFields({ job }: { job?: Job }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+      <label className="block">
+        <span className="label">Job name</span>
+        <input className="input" name="name" defaultValue={job?.name} placeholder="Oil change" required />
+      </label>
+      <label className="block">
+        <span className="label">Type</span>
+        <select className="input" name="category" defaultValue={job?.category ?? ''} required>
+          <option value="" disabled>Choose…</option>
+          {Object.entries(JOB_CATEGORIES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        <span className="label">Minutes</span>
+        <input className="input" name="duration_minutes" type="number" inputMode="numeric"
+               min={15} max={480} step={5} defaultValue={job?.duration_minutes ?? 60} required />
+      </label>
+    </div>
+  );
+}
+
+export default async function JobsPage() {
+  const { user, shop } = await getPortalContext();
+  if (!shop) return null;
+
+  const jobs = await withRole('app_authenticated', user.id, async (db) => {
+    const { rows } = await db.query<Job>(
+      `select id, name, category, duration_minutes, active from public.jobs
+        where shop_id = $1 order by active desc, name`,
+      [shop.id],
+    );
+    return rows;
+  });
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Jobs</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Drivers pick one of these when booking. The estimated time decides which start times fit
+          in your open blocks.
+        </p>
+      </div>
+
+      <section className="card">
+        <h2 className="mb-3 font-semibold">Add a job</h2>
+        <ActionForm action={createJob} submitLabel="Add job" pendingLabel="Adding…" resetOnSuccess>
+          <JobFields />
+        </ActionForm>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="font-semibold">Your jobs ({jobs.length})</h2>
+        {jobs.length === 0 && <p className="text-sm text-slate-600">No jobs yet.</p>}
+        {jobs.map((job) => (
+          <div key={job.id} className={`card ${job.active ? '' : 'opacity-70'}`}>
+            <ActionForm action={updateJob.bind(null, job.id)} submitLabel="Save" variant="secondary">
+              <JobFields job={job} />
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="active" defaultChecked={job.active} className="h-4 w-4" />
+                Offered to drivers
+              </label>
+            </ActionForm>
+            <ActionForm action={removeJob.bind(null, job.id)} submitLabel="Remove" pendingLabel="Removing…"
+                        variant="danger" className="mt-2">
+              <span className="hint">Jobs with past bookings are hidden instead of deleted.</span>
+            </ActionForm>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}

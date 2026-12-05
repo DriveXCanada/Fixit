@@ -1,0 +1,291 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { dbErrorMessage, type ActionResult } from '@/lib/action-result';
+import {
+  checkLogin,
+  endSession,
+  hashPassword,
+  MIN_PASSWORD_LENGTH,
+  startSession,
+} from '@/lib/auth';
+import { withRole } from '@/lib/db';
+import {
+  isJobCategory,
+  normalizeEmail,
+  normalizePhone,
+  normalizePostalCode,
+  slugify,
+  str,
+} from '@/lib/format';
+import { getPortalContext } from '@/lib/shop';
+
+// ---------------------------------------------------------------------------
+// Profile fields shared by sign-up and the profile page
+// ---------------------------------------------------------------------------
+type ProfileInput = {
+  name: string;
+  address_line: string;
+  city: string;
+  postal_code: string;
+  phone: string;
+  hours: string | null;
+  makes_serviced: string[];
+  billing_email: string;
+  notify_sms_phone: string | null;
+};
+
+function readProfile(form: FormData): ProfileInput | { error: string } {
+  const name = str(form, 'name');
+  const address_line = str(form, 'address_line');
+  const city = str(form, 'city');
+  const postal_code = normalizePostalCode(str(form, 'postal_code'));
+  const phone = normalizePhone(str(form, 'phone'));
+  const billing_email = normalizeEmail(str(form, 'billing_email'));
+  const smsRaw = str(form, 'notify_sms_phone');
+  const notify_sms_phone = smsRaw ? normalizePhone(smsRaw) : null;
+  const hours = str(form, 'hours') || null;
+  const makes_serviced = str(form, 'makes_serviced')
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .slice(0, 50);
+
+  if (name.length < 2 || name.length > 120) return { error: 'Enter the shop name.' };
+  if (!address_line || !city) return { error: 'Enter the street address and city.' };
+  if (!postal_code) return { error: 'Enter a valid postal code, like B3H 1A1.' };
+  if (!phone) return { error: 'Enter a valid 10-digit shop phone number.' };
+  if (!billing_email) return { error: 'Enter a valid billing email.' };
+  if (smsRaw && !notify_sms_phone) return { error: 'Enter a valid 10-digit mobile number for alerts, or leave it blank.' };
+  if (hours && hours.length > 500) return { error: 'Hours must be 500 characters or fewer.' };
+  return { name, address_line, city, postal_code, phone, hours, makes_serviced, billing_email, notify_sms_phone };
+}
+
+// ---------------------------------------------------------------------------
+// Sign up, log in, log out
+// ---------------------------------------------------------------------------
+export async function signUp(form: FormData): Promise<ActionResult> {
+  const email = normalizeEmail(str(form, 'email'));
+  const password = String(form.get('password') ?? '');
+  if (!email) return { error: 'Enter a valid email address.' };
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` };
+  }
+  if (password.length > 72) return { error: 'Use a password of 72 characters or fewer.' };
+  const profile = readProfile(form);
+  if ('error' in profile) return profile;
+
+  const passwordHash = await hashPassword(password);
+  let userId: string;
+  try {
+    // New user + shop in one transaction. Runs as app_service because the
+    // user does not exist (and so cannot be "signed in") until it commits.
+    userId = await withRole('app_service', null, async (db) => {
+      const taken = await db.query('select 1 from public.users where email = $1', [email]);
+      if (taken.rowCount) throw Object.assign(new Error('email taken'), { emailTaken: true });
+
+      const base = slugify(profile.name);
+      const { rows: slugRows } = await db.query<{ slug: string }>(
+        `select slug from public.shops where slug = $1 or slug like $1 || '-%'`,
+        [base],
+      );
+      const used = new Set(slugRows.map((r) => r.slug));
+      let slug = base;
+      for (let i = 2; used.has(slug); i++) slug = `${base}-${i}`;
+
+      const { rows } = await db.query<{ id: string }>(
+        'insert into public.users (email, password_hash) values ($1, $2) returning id',
+        [email, passwordHash],
+      );
+      const id = rows[0].id;
+      // status defaults to 'pending'; the insert trigger makes this user the owner.
+      await db.query(
+        `insert into public.shops (owner_user_id, slug, name, address_line, city, postal_code, phone,
+                                   hours, makes_serviced, billing_email, notify_sms_phone)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [id, slug, profile.name, profile.address_line, profile.city, profile.postal_code,
+         profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
+         profile.notify_sms_phone],
+      );
+      return id;
+    });
+  } catch (err) {
+    if ((err as { emailTaken?: boolean }).emailTaken || (err as { code?: string }).code === '23505') {
+      return { error: 'An account with that email already exists. Log in instead.' };
+    }
+    return { error: dbErrorMessage(err) };
+  }
+
+  await startSession(userId);
+  redirect('/shop');
+}
+
+export async function logIn(form: FormData): Promise<ActionResult> {
+  const email = normalizeEmail(str(form, 'email'));
+  const password = String(form.get('password') ?? '');
+  if (!email || !password) return { error: 'Enter your email and password.' };
+
+  const result = await checkLogin(email, password);
+  if (result === 'locked') return { error: 'Too many failed attempts. Try again in 15 minutes.' };
+  if (!result) return { error: 'Email or password is incorrect.' };
+
+  await startSession(result);
+  redirect('/shop');
+}
+
+export async function logOut(): Promise<void> {
+  await endSession();
+  redirect('/shop/login');
+}
+
+// ---------------------------------------------------------------------------
+// Portal actions. Every query runs as app_authenticated with the signed-in
+// user's id, so RLS decides what each one may touch.
+// ---------------------------------------------------------------------------
+async function portal() {
+  const { user, shop } = await getPortalContext();
+  if (!shop) throw new Error('no shop for this user');
+  return { user, shop };
+}
+
+export async function updateProfile(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can edit the profile.' };
+  const profile = readProfile(form);
+  if ('error' in profile) return profile;
+
+  try {
+    const updated = await withRole('app_authenticated', user.id, (db) =>
+      db.query(
+        `update public.shops
+            set name = $2, address_line = $3, city = $4, postal_code = $5, phone = $6, hours = $7,
+                makes_serviced = $8, billing_email = $9, notify_sms_phone = $10
+          where id = $1`,
+        [shop.id, profile.name, profile.address_line, profile.city, profile.postal_code,
+         profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
+         profile.notify_sms_phone],
+      ),
+    );
+    if (!updated.rowCount) return { error: 'Only the shop owner can edit the profile.' };
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return { message: 'Profile saved.' };
+}
+
+function readJob(form: FormData) {
+  const name = str(form, 'name');
+  const category = str(form, 'category');
+  const duration = Number(str(form, 'duration_minutes'));
+  if (name.length < 2 || name.length > 120) return { error: 'Enter a job name.' } as const;
+  if (!isJobCategory(category)) return { error: 'Pick a job type.' } as const;
+  if (!Number.isInteger(duration) || duration < 15 || duration > 480) {
+    return { error: 'Duration must be between 15 and 480 minutes.' } as const;
+  }
+  return { name, category, duration, active: form.get('active') !== null };
+}
+
+export async function createJob(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  const job = readJob(form);
+  if ('error' in job) return { error: job.error };
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query(
+        'insert into public.jobs (shop_id, name, category, duration_minutes) values ($1, $2, $3, $4)',
+        [shop.id, job.name, job.category, job.duration],
+      ),
+    );
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return { message: `Added “${job.name}”.` };
+}
+
+export async function updateJob(jobId: string, form: FormData): Promise<ActionResult> {
+  const { user } = await portal();
+  const job = readJob(form);
+  if ('error' in job) return { error: job.error };
+  try {
+    const r = await withRole('app_authenticated', user.id, (db) =>
+      db.query(
+        'update public.jobs set name = $2, category = $3, duration_minutes = $4, active = $5 where id = $1',
+        [jobId, job.name, job.category, job.duration, job.active],
+      ),
+    );
+    if (!r.rowCount) return { error: 'Job not found.' };
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return { message: 'Saved.' };
+}
+
+export async function removeJob(jobId: string): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, async (db) => {
+      // Jobs with bookings must stay for history and billing: hide them instead.
+      const used = await db.query('select 1 from public.bookings where job_id = $1 limit 1', [jobId]);
+      if (used.rowCount) {
+        await db.query('update public.jobs set active = false where id = $1', [jobId]);
+      } else {
+        await db.query('delete from public.jobs where id = $1', [jobId]);
+      }
+    });
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return {};
+}
+
+export async function createBlock(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  const date = str(form, 'date');
+  const start = str(form, 'start_time');
+  const end = str(form, 'end_time');
+  const bays = Number(str(form, 'bays'));
+  const repeat = form.get('repeat_weekly') !== null;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Pick a date.' };
+  if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return { error: 'Pick start and end times.' };
+  if (end <= start) return { error: 'End time must be after start time.' };
+  if (!Number.isInteger(bays) || bays < 1 || bays > 20) return { error: 'Bays must be between 1 and 20.' };
+
+  try {
+    await withRole('app_authenticated', user.id, async (db) => {
+      const { rows } = await db.query<{ past: boolean }>(
+        "select $1::date < (now() at time zone 'America/Halifax')::date as past",
+        [date],
+      );
+      if (rows[0].past) throw Object.assign(new Error('past'), { past: true });
+      await db.query(
+        `insert into public.availability_blocks (shop_id, date, start_time, end_time, bays, repeat_weekly)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [shop.id, date, start, end, bays, repeat],
+      );
+    });
+  } catch (err) {
+    if ((err as { past?: boolean }).past) return { error: 'That date has already passed.' };
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return { message: repeat ? 'Weekly block added.' : 'Block added.' };
+}
+
+export async function deleteBlock(blockId: string): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query('delete from public.availability_blocks where id = $1', [blockId]),
+    );
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return {};
+}

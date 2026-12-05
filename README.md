@@ -4,7 +4,23 @@ A web marketplace where Halifax-area auto repair shops post open bay time and dr
 online. Shops pay $4.99 per completed booking, invoiced monthly.
 Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend, Stripe.
 
-This repo is at **build step 1**: Postgres tables, row-level security and seed data, plus a placeholder Next.js app so Railway has something to deploy. The slot math,
+Build status: **step 1** (Postgres tables, row-level security, seed data) and **step 2**
+(shop portal: sign-up, login, profile, jobs, availability) are done.
+
+## Shop portal (`/shop`)
+
+- `/shop/signup`, `/shop/login`: email + password. New shops start as `pending` (hidden from
+  drivers) until an admin activates them.
+- `/shop` overview with a setup checklist, `/shop/profile` (owner only; staff see it read-only),
+  `/shop/jobs` (add, edit, hide/remove; jobs with bookings are hidden, not deleted),
+  `/shop/availability` (one-off or weekly blocks, delete).
+- Login: bcrypt password hashes, a random session token in an httpOnly cookie (only its sha256 is
+  stored, in `sessions`), 30-day sessions, and a lock after 10 failed attempts per email in
+  15 minutes (`login_failures`). Code in `lib/auth.ts`.
+- Every portal query runs through `withRole('app_authenticated', userId, ...)`, so row-level
+  security limits each user to their own shop. Server actions are in `app/shop/actions.ts`.
+- Not yet: password reset (needs email, which comes with Resend), inviting staff, and geocoding
+  the shop address to lat/lng (needed for distance search in step 3). The slot math,
 search and invoicing rules from the handover notes are also in the database, so later steps
 call them instead of re-implementing them.
 

@@ -1,0 +1,41 @@
+import 'server-only';
+import { cache } from 'react';
+import { requireUser, type CurrentUser } from '@/lib/auth';
+import { withRole } from '@/lib/db';
+
+export type Shop = {
+  id: string;
+  slug: string;
+  name: string;
+  address_line: string;
+  city: string;
+  province: string;
+  postal_code: string;
+  phone: string;
+  hours: string | null;
+  makes_serviced: string[];
+  billing_email: string;
+  notify_sms_phone: string | null;
+  status: 'pending' | 'active' | 'paused';
+  role: 'owner' | 'staff';
+};
+
+export type PortalContext = { user: CurrentUser; shop: Shop | null };
+
+/** Signed-in user and their shop (read under RLS as that user). Redirects to login if signed out. */
+export const getPortalContext = cache(async (): Promise<PortalContext> => {
+  const user = await requireUser();
+  const shop = await withRole('app_authenticated', user.id, async (db) => {
+    const { rows } = await db.query<Shop>(
+      `select s.id, s.slug, s.name, s.address_line, s.city, s.province, s.postal_code, s.phone,
+              s.hours, s.makes_serviced, s.billing_email, s.notify_sms_phone, s.status, su.role
+         from public.shops s
+         join public.shop_users su on su.shop_id = s.id and su.user_id = $1
+        order by su.created_at
+        limit 1`,
+      [user.id],
+    );
+    return rows[0] ?? null;
+  });
+  return { user, shop };
+});
