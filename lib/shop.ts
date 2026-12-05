@@ -18,6 +18,8 @@ export type Shop = {
   notify_sms_phone: string | null;
   status: 'pending' | 'active' | 'paused';
   role: 'owner' | 'staff';
+  agreement_version: string | null;
+  agreement_accepted_at: Date | null;
 };
 
 export type PortalContext = { user: CurrentUser; shop: Shop | null };
@@ -28,7 +30,8 @@ export const getPortalContext = cache(async (): Promise<PortalContext> => {
   const shop = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<Shop>(
       `select s.id, s.slug, s.name, s.address_line, s.city, s.province, s.postal_code, s.phone,
-              s.hours, s.makes_serviced, s.billing_email, s.notify_sms_phone, s.status, su.role
+              s.hours, s.makes_serviced, s.billing_email, s.notify_sms_phone, s.status, su.role,
+              s.agreement_version, s.agreement_accepted_at
          from public.shops s
          join public.shop_users su on su.shop_id = s.id and su.user_id = $1
         order by su.created_at

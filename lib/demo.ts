@@ -159,8 +159,9 @@ export async function loadDemoData(): Promise<void> {
       );
       const { rows: [shop] } = await db.query<{ id: string }>(
         `insert into public.shops (owner_user_id, slug, name, address_line, city, province, postal_code, lat, lng,
-                                   phone, hours, makes_serviced, billing_email, notify_sms_phone, status)
-         values ($1, $2, $3, $4, $5, 'NS', $6, $7, $8, $9, $10, $11, $12, $9, 'active') returning id`,
+                                   phone, hours, makes_serviced, billing_email, notify_sms_phone, status,
+                                   agreement_version, agreement_accepted_at, agreement_accepted_by)
+         values ($1, $2, $3, $4, $5, 'NS', $6, $7, $8, $9, $10, $11, $12, $9, 'active', 'demo', now(), $1) returning id`,
         [u.id, `${DEMO_PREFIX}${s.key}`, s.name, s.address, s.city, s.postal, s.lat, s.lng, s.phone, s.hours, s.makes,
          demoOwnerEmail(s.key)],
       );

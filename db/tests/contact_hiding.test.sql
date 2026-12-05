@@ -19,6 +19,7 @@ insert into public.admins (user_id) values ('e0000000-0000-4000-8000-0000000000c
 insert into public.shops (id, owner_user_id, slug, name, address_line, city, postal_code, phone, billing_email, status) values
   ('e1000000-0000-4000-8000-00000000000a', 'e0000000-0000-4000-8000-0000000000a1', 'test-shop-a', 'Test Shop A', '1 A St', 'Halifax', 'B3H 1A1', '+19025550901', 'secret-billing-a@example.com', 'active'),
   ('e1000000-0000-4000-8000-00000000000b', 'e0000000-0000-4000-8000-0000000000b1', 'test-shop-b', 'Test Shop B', '1 B St', 'Halifax', 'B3H 1B1', '+19025550902', 'b@example.com', 'paused');
+update public.shops set agreement_version = 'test', agreement_accepted_at = now() where id::text like 'e1000000%';
 insert into public.shop_users (user_id, shop_id, role) values
   ('e0000000-0000-4000-8000-0000000000a2', 'e1000000-0000-4000-8000-00000000000a', 'staff');
 

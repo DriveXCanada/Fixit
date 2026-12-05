@@ -159,3 +159,20 @@ export async function notifyFeedbackRequest(bookingId: string): Promise<void> {
     { bookingId: b.id, logOnly: isDemo(b), kind: 'feedback_request' },
   );
 }
+
+/** Email the admin (ADMIN_EMAIL) that a new shop is waiting for review. Never blocks sign-up. */
+export async function notifyAdminOfSignup(shopName: string, ownerEmail: string, city: string): Promise<void> {
+  const admin = process.env.ADMIN_EMAIL?.trim();
+  if (!admin) return;
+  try {
+    await sendEmail(
+      admin,
+      `New shop to review: ${shopName}`,
+      `${shopName} (${city}) signed up with ${ownerEmail} and approved the service agreement.\n\n` +
+        `Review and approve it here: ${appUrl()}/admin/shops`,
+      { kind: 'shop_signup' },
+    );
+  } catch (err) {
+    console.error('admin sign-up email failed', err);
+  }
+}

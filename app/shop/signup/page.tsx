@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
+import { AgreementText } from '@/components/agreement-text';
 import { getCurrentUser, MIN_PASSWORD_LENGTH } from '@/lib/auth';
 import { signUp } from '../actions';
 
@@ -14,9 +15,10 @@ export default async function SignUpPage() {
       <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Squeeze-In for shops</p>
       <h1 className="mt-1 text-2xl font-bold">List your shop</h1>
       <p className="mt-2 mb-6 text-slate-600">
-        Free to join. You pay $4.99 only for each booking you mark completed, billed monthly.
+        Free to join. You pay $4.99 only for each completed booking, invoiced monthly and due within 7 days.
+        New shops are reviewed before they go live.
       </p>
-      <ActionForm action={signUp} submitLabel="Create account" pendingLabel="Creating account…">
+      <ActionForm action={signUp} submitLabel="Approve agreement & submit for review" pendingLabel="Creating account…">
         <fieldset className="space-y-4">
           <legend className="mb-2 text-lg font-semibold">Your login</legend>
           <label className="block">
@@ -33,6 +35,18 @@ export default async function SignUpPage() {
         <fieldset className="space-y-4 pt-2">
           <legend className="mb-2 text-lg font-semibold">Your shop</legend>
           <ProfileFields />
+        </fieldset>
+        <fieldset className="space-y-3 pt-2">
+          <legend className="mb-2 text-lg font-semibold">Service agreement</legend>
+          <AgreementText boxed />
+          <label className="flex items-start gap-3 rounded-lg border border-slate-300 p-3">
+            <input type="checkbox" name="agree" value="yes" required className="mt-1 h-5 w-5" />
+            <span className="text-sm">
+              <strong>I approve the service agreement.</strong> I have authority to bind this shop, I agree to deal fairly
+              and honestly with drivers and Squeeze-In, and I agree to the fees and payment terms, including payment
+              within 7 days of each invoice date.
+            </span>
+          </label>
         </fieldset>
       </ActionForm>
       <p className="mt-6 text-sm text-slate-600">

@@ -1,5 +1,9 @@
 import Link from 'next/link';
+import { ActionForm } from '@/components/action-form';
+import { AgreementText } from '@/components/agreement-text';
 import { withRole } from '@/lib/db';
+import { formatLongDay } from '@/lib/time';
+import { acceptAgreement } from '../actions';
 import { portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 
@@ -32,6 +36,20 @@ export default async function OverviewPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Overview</h1>
+      {!shop.agreement_accepted_at && (
+        <section className="card space-y-3 border-amber-400">
+          <h2 className="font-semibold">Approve the service agreement</h2>
+          <p className="text-sm text-slate-600">
+            Squeeze-In can&apos;t make your shop live until the owner approves the service agreement.
+          </p>
+          <AgreementText boxed />
+          {shop.role === 'owner' ? (
+            <ActionForm action={acceptAgreement} submitLabel="I approve the service agreement" pendingLabel="Saving…" />
+          ) : (
+            <p className="text-sm font-medium">Ask the shop owner to log in and approve it.</p>
+          )}
+        </section>
+      )}
       {live.pending > 0 && (
         <Link href="/shop/requests" className="block rounded-lg bg-red-600 px-4 py-3 font-semibold text-white">
           {live.pending} new {live.pending === 1 ? 'request' : 'requests'} waiting for an answer →
@@ -64,6 +82,12 @@ export default async function OverviewPage() {
           <p className="text-sm text-slate-600">open time blocks</p>
         </Link>
       </section>
+      {shop.agreement_accepted_at && (
+        <p className="text-sm text-slate-600">
+          <Link className="underline" href="/agreement">Service agreement</Link> approved{' '}
+          {formatLongDay(shop.agreement_accepted_at)} (version {shop.agreement_version}).
+        </p>
+      )}
     </div>
   );
 }

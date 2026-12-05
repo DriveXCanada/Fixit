@@ -37,6 +37,27 @@ $CRON_SECRET` triggers them from outside if you ever need to.
 | `REQUEST_EXPIRY_MINUTES` | optional | How long shops have to answer (default 60). |
 | `APP_URL` | optional | Public URL for links in texts. Defaults to Railway's public domain. |
 
+## Your admin login
+
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (10+ characters) in the Railway app service's Variables.
+On the next start that login becomes an admin. Log in at `/shop/login` with it; admins land on
+`/admin`. Changing `ADMIN_PASSWORD` and redeploying resets the password.
+
+## New shops and the service agreement
+
+Sign-up shows the service agreement (`lib/agreement.ts`) and requires the "I approve the service
+agreement" box; the server rejects sign-ups without it and stores the version, time and user.
+New shops start as **Awaiting review**, hidden from drivers, and `ADMIN_EMAIL` gets a "New shop
+to review" email (logged under Messages until Resend is set up). Approve them under Admin →
+Shops. The database refuses to activate a shop that hasn't approved the agreement; shops that
+signed up earlier see an approval box on their Overview. Change `AGREEMENT_VERSION` whenever the
+wording changes. Have a lawyer review the wording before launch.
+
+## Troubleshooting
+
+`/api/health?details=1` shows which part is failing (database login, roles, migrations, admin
+login, settings present yes/no) and the deployed commit. It never shows secret values.
+
 ## Monthly reports (for billing shops yourself)
 
 Admin → **Monthly reports** shows, per shop for any month: completed bookings and the amount at

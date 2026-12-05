@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { dbErrorMessage, type ActionResult } from '@/lib/action-result';
+import { AGREEMENT_VERSION } from '@/lib/agreement';
 import {
   checkLogin,
   endSession,
@@ -22,7 +23,7 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyConfirmed, notifyDeclined } from '@/lib/notify';
+import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 
 // ---------------------------------------------------------------------------
@@ -79,6 +80,7 @@ export async function signUp(form: FormData): Promise<ActionResult> {
   if (password.length > 72) return { error: 'Use a password of 72 characters or fewer.' };
   const profile = readProfile(form);
   if ('error' in profile) return profile;
+  if (form.get('agree') !== 'yes') return { error: 'Please read and approve the service agreement to continue.' };
 
   const passwordHash = await hashPassword(password);
   const point = await geocodeShop(profile.address_line, profile.city, profile.postal_code);
@@ -107,11 +109,12 @@ export async function signUp(form: FormData): Promise<ActionResult> {
       // status defaults to 'pending'; the insert trigger makes this user the owner.
       await db.query(
         `insert into public.shops (owner_user_id, slug, name, address_line, city, postal_code, phone,
-                                   hours, makes_serviced, billing_email, notify_sms_phone, lat, lng)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+                                   hours, makes_serviced, billing_email, notify_sms_phone, lat, lng,
+                                   agreement_version, agreement_accepted_at, agreement_accepted_by)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1)`,
         [id, slug, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
-         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null],
+         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, AGREEMENT_VERSION],
       );
       return id;
     });
@@ -122,8 +125,23 @@ export async function signUp(form: FormData): Promise<ActionResult> {
     return { error: dbErrorMessage(err) };
   }
 
+  await notifyAdminOfSignup(profile.name, email, profile.city);
   await startSession(userId);
   redirect('/shop');
+}
+
+export async function acceptAgreement(): Promise<ActionResult> {
+  const { user, shop } = await getPortalContext();
+  if (!shop) return { error: 'No shop found.' };
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query('select public.accept_shop_agreement($1, $2)', [shop.id, AGREEMENT_VERSION]));
+  } catch (err) {
+    if ((err as { code?: string }).code === '42501') return { error: 'Only the shop owner can approve the agreement.' };
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return { message: 'Thanks, the service agreement is approved.' };
 }
 
 export async function logIn(form: FormData): Promise<ActionResult> {

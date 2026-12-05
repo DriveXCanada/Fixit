@@ -3,13 +3,14 @@ import { requireAdmin } from '@/lib/admin';
 import { Pill, SHOP_STATUS } from '@/lib/admin-ui';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { money } from '@/lib/time';
+import { formatDateTime, money } from '@/lib/time';
 import { setShopStatus } from '../actions';
 
 type Row = {
   id: string; name: string; slug: string; city: string; phone: string; billing_email: string; status: string;
   owner_email: string; created_at: Date; jobs: number; completed_this_month: number; completed_total: number;
   pending_requests: number; unmarked: number;
+  agreement_version: string | null; agreement_accepted_at: Date | null;
 };
 
 export default async function AdminShops() {
@@ -17,6 +18,7 @@ export default async function AdminShops() {
   const shops = await withRole('app_authenticated', admin.id, async (db) => {
     const { rows } = await db.query<Row>(
       `select s.id, s.name, s.slug, s.city, s.phone, s.billing_email, s.status, u.email as owner_email, s.created_at,
+              s.agreement_version, s.agreement_accepted_at,
               (select count(*)::int from public.jobs j where j.shop_id = s.id and j.active) as jobs,
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'completed'
                  and b.start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as completed_this_month,
@@ -46,8 +48,14 @@ export default async function AdminShops() {
             {s.pending_requests} pending · <span className={s.unmarked ? 'font-semibold text-red-700' : ''}>{s.unmarked} unmarked</span> ·{' '}
             {money(s.completed_this_month * 499)} this month
           </p>
+          <p className="text-sm">
+            Signed up {formatDateTime(s.created_at)} ·{' '}
+            {s.agreement_accepted_at
+              ? <span className="text-green-700">Service agreement approved {formatDateTime(s.agreement_accepted_at)} (v{s.agreement_version})</span>
+              : <span className="font-semibold text-red-700">Service agreement not approved yet</span>}
+          </p>
           <div className="flex gap-2">
-            {s.status !== 'active' && (
+            {s.status !== 'active' && s.agreement_accepted_at && (
               <ActionForm action={setShopStatus.bind(null, s.id, 'active')} className=""
                           submitLabel={s.status === 'pending' ? 'Approve & activate' : 'Reactivate'} pendingLabel="Saving…" />
             )}

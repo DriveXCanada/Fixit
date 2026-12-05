@@ -9,7 +9,11 @@ export const metadata = { title: 'Shop login · Squeeze-In' };
 
 export default async function LoginPage() {
   if (await getCurrentUser()) redirect('/shop');
-  const demos = await demoShopLogins();
+  // The demo buttons are a nice-to-have: never let them take the login page down.
+  const demos = await demoShopLogins().catch((err) => {
+    console.error('demo logins unavailable', err);
+    return [];
+  });
   return (
     <main className="mx-auto max-w-sm px-6 py-12">
       <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Squeeze-In for shops</p>
