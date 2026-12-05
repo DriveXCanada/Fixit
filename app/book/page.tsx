@@ -1,0 +1,82 @@
+import Link from 'next/link';
+import { ActionForm } from '@/components/action-form';
+import { SiteHeader } from '@/components/site-header';
+import { config } from '@/lib/config';
+import { jobWithShop } from '@/lib/public-data';
+import { formatLongDay, formatTime } from '@/lib/time';
+import { requestBooking } from './actions';
+
+export const metadata = { title: 'Request a booking · Squeeze-In' };
+
+export default async function BookPage({ searchParams }: { searchParams: Promise<{ job?: string; start?: string }> }) {
+  const { job: jobId, start } = await searchParams;
+  const job = jobId && /^[0-9a-f-]{36}$/.test(jobId) ? await jobWithShop(jobId) : null;
+  const startDate = start ? new Date(start) : null;
+  const valid = job && startDate && !Number.isNaN(startDate.getTime()) && startDate > new Date();
+  const isDemo = job?.shop_slug.startsWith('demo-');
+
+  return (
+    <>
+      <SiteHeader />
+      <main className="mx-auto max-w-lg space-y-6 px-4 py-6">
+        {!valid ? (
+          <div className="card space-y-2">
+            <p>That time isn&apos;t available any more.</p>
+            <Link href="/" className="font-semibold underline">Search again</Link>
+          </div>
+        ) : (
+          <>
+            <section className="card space-y-1">
+              <p className="text-sm text-slate-500">You&apos;re requesting</p>
+              <p className="text-lg font-semibold">{job.name}</p>
+              <p>{formatLongDay(startDate)} at {formatTime(startDate)}</p>
+              <p className="text-slate-600">{job.shop_name} · {job.address}</p>
+              <Link href={`/s/${job.shop_slug}`} className="text-sm underline">Change time</Link>
+            </section>
+            {isDemo && (
+              <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                This is a demo shop. Use made-up details; no texts are sent for demo bookings.
+              </p>
+            )}
+            <ActionForm action={requestBooking.bind(null, job.id, startDate.toISOString())}
+                        submitLabel="Send request" pendingLabel="Sending…">
+              <label className="block">
+                <span className="label">Your name</span>
+                <input className="input" name="customer_name" autoComplete="name" required />
+              </label>
+              <label className="block">
+                <span className="label">Mobile number</span>
+                <input className="input" name="customer_phone" type="tel" autoComplete="tel" inputMode="tel" required />
+                <span className="hint">We text you when the shop confirms. The shop sees it only after accepting.</span>
+              </label>
+              <label className="block">
+                <span className="label">Email<span className="font-normal text-slate-500"> (optional)</span></span>
+                <input className="input" name="customer_email" type="email" autoComplete="email" />
+              </label>
+              <fieldset>
+                <legend className="label">Vehicle</legend>
+                <div className="grid grid-cols-[5rem_1fr_1fr] gap-2">
+                  <input className="input" name="vehicle_year" inputMode="numeric" placeholder="Year" aria-label="Year" maxLength={4} />
+                  <input className="input" name="vehicle_make" placeholder="Make" aria-label="Make" />
+                  <input className="input" name="vehicle_model" placeholder="Model" aria-label="Model" />
+                </div>
+              </fieldset>
+              <label className="block">
+                <span className="label">What&apos;s going on?<span className="font-normal text-slate-500"> (optional)</span></span>
+                <textarea className="input" name="problem" rows={3} maxLength={1000}
+                          placeholder="e.g. squealing when I brake. Please don't include your phone number here." />
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="sms_consent" className="mt-1 h-4 w-4" required />
+                <span>I agree to get text messages from Squeeze-In about this booking, including one feedback text after the visit. Reply STOP to opt out.</span>
+              </label>
+              <p className="text-xs text-slate-500">
+                The shop has {config.requestExpiryMinutes()} minutes to accept, or the request expires and we text you.
+              </p>
+            </ActionForm>
+          </>
+        )}
+      </main>
+    </>
+  );
+}

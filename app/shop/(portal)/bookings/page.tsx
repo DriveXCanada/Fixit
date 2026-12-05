@@ -1,0 +1,97 @@
+import { ActionForm } from '@/components/action-form';
+import { formatPhone } from '@/lib/format';
+import { inbox, vehicleText, type InboxRow } from '@/lib/portal-data';
+import { getPortalContext } from '@/lib/shop';
+import { formatDateTime, formatTime } from '@/lib/time';
+import { markOutcome } from '../../actions';
+
+export const metadata = { title: 'Bookings · Squeeze-In' };
+
+const STATUS: Record<string, string> = {
+  completed: 'Completed', no_show: 'No-show', declined: 'Declined', expired: 'Expired',
+  cancelled: 'Cancelled', confirmed: 'Confirmed', pending: 'Pending',
+};
+
+function Contact({ r }: { r: InboxRow }) {
+  if (!r.contact_visible) return <p className="text-sm text-slate-500">Driver details hidden</p>;
+  return (
+    <p className="text-sm">
+      <span className="font-medium">{r.customer_name}</span>
+      {' · '}
+      <a className="underline" href={`tel:${r.customer_phone}`}>{formatPhone(r.customer_phone)}</a>
+      {r.customer_email && <>{' · '}<a className="underline" href={`mailto:${r.customer_email}`}>{r.customer_email}</a></>}
+    </p>
+  );
+}
+
+export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ accepted?: string }> }) {
+  const { accepted } = await searchParams;
+  const { user, shop } = await getPortalContext();
+  if (!shop) return null;
+  const [needs, upcoming, history] = await Promise.all([
+    inbox(user.id, shop.id, 'needs_outcome', 'start_at'),
+    inbox(user.id, shop.id, "status = 'confirmed' and start_at > now()", 'start_at'),
+    inbox(user.id, shop.id,
+      "status in ('completed','no_show','declined','expired','cancelled') and start_at > now() - interval '60 days'",
+      'start_at desc'),
+  ]);
+
+  return (
+    <div className="space-y-8">
+      <h1 className="text-2xl font-bold">Bookings</h1>
+      {accepted && (
+        <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-green-900">
+          Accepted. The driver has been texted a confirmation. Their contact details are below.
+        </p>
+      )}
+
+      {needs.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-semibold">Did these happen?</h2>
+          <p className="text-sm text-slate-600">Completed bookings are billed $4.99. No-shows are not billed.</p>
+          {needs.map((r) => (
+            <article key={r.id} className="card space-y-2 border-blue-200">
+              <p className="font-semibold">{r.job_name} · {formatDateTime(r.start_at)}</p>
+              <p className="text-sm text-slate-600">{vehicleText(r)}</p>
+              <Contact r={r} />
+              <div className="flex flex-wrap gap-2">
+                <ActionForm action={markOutcome.bind(null, r.id, 'completed')} submitLabel="Completed" className="space-y-2" />
+                <ActionForm action={markOutcome.bind(null, r.id, 'no_show')} submitLabel="No-show"
+                            variant="secondary" className="space-y-2" />
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="font-semibold">Upcoming</h2>
+        {upcoming.length === 0 && <p className="text-sm text-slate-600">No upcoming bookings.</p>}
+        {upcoming.map((r) => (
+          <article key={r.id} className={`card space-y-1 ${r.id === accepted ? 'border-green-400 ring-2 ring-green-200' : ''}`}>
+            <p className="font-semibold">{formatDateTime(r.start_at)}–{formatTime(r.end_at)} · {r.job_name}</p>
+            <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
+            <Contact r={r} />
+          </article>
+        ))}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="font-semibold">Last 60 days</h2>
+        {history.length === 0 && <p className="text-sm text-slate-600">Nothing yet.</p>}
+        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+          {history.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+              <span>{formatDateTime(r.start_at)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                r.status === 'completed' ? 'bg-green-100 text-green-800'
+                : r.status === 'no_show' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>
+                {STATUS[r.status] ?? r.status}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,55 @@
+import 'server-only';
+import { withRole } from '@/lib/db';
+
+export type InboxRow = {
+  id: string;
+  job_name: string;
+  status: string;
+  start_at: Date;
+  end_at: Date;
+  requested_at: Date;
+  expires_at: Date;
+  vehicle_year: number | null;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  problem: string | null;
+  responded_at: Date | null;
+  completed_at: Date | null;
+  no_show_at: Date | null;
+  needs_outcome: boolean;
+  contact_visible: boolean;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_email: string | null;
+};
+
+/** Reads the inbox view as the signed-in user: contact columns are NULL until accepted. */
+export async function inbox(userId: string, shopId: string, where: string, order = 'start_at'): Promise<InboxRow[]> {
+  return withRole('app_authenticated', userId, async (db) => {
+    const { rows } = await db.query<InboxRow>(
+      `select id, job_name, status, start_at, end_at, requested_at, expires_at, vehicle_year, vehicle_make,
+              vehicle_model, problem, responded_at, completed_at, no_show_at, needs_outcome, contact_visible,
+              customer_name, customer_phone, customer_email
+         from public.shop_booking_inbox
+        where shop_id = $1 and (${where})
+        order by ${order}`,
+      [shopId],
+    );
+    return rows;
+  });
+}
+
+export async function portalCounts(userId: string, shopId: string) {
+  return withRole('app_authenticated', userId, async (db) => {
+    const { rows } = await db.query<{ pending: number; needs_outcome: number }>(
+      `select count(*) filter (where status = 'pending' and expires_at > now())::int as pending,
+              count(*) filter (where needs_outcome)::int as needs_outcome
+         from public.shop_booking_inbox where shop_id = $1`,
+      [shopId],
+    );
+    return rows[0];
+  });
+}
+
+export const vehicleText = (r: Pick<InboxRow, 'vehicle_year' | 'vehicle_make' | 'vehicle_model'>) =>
+  [r.vehicle_year, r.vehicle_make, r.vehicle_model].filter(Boolean).join(' ') || 'Vehicle not given';

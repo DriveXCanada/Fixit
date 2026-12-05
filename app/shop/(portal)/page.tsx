@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { withRole } from '@/lib/db';
+import { portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 
 export const metadata = { title: 'Overview · Squeeze-In' };
@@ -20,6 +21,8 @@ export default async function OverviewPage() {
     return rows[0];
   });
 
+  const live = await portalCounts(user.id, shop.id);
+
   const steps = [
     { done: true, label: 'Create your shop profile', href: '/shop/profile' },
     { done: counts.jobs > 0, label: 'Add the jobs you take, with how long each takes', href: '/shop/jobs' },
@@ -29,6 +32,11 @@ export default async function OverviewPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Overview</h1>
+      {live.pending > 0 && (
+        <Link href="/shop/requests" className="block rounded-lg bg-red-600 px-4 py-3 font-semibold text-white">
+          {live.pending} new {live.pending === 1 ? 'request' : 'requests'} waiting for an answer →
+        </Link>
+      )}
       <section className="card">
         <h2 className="mb-3 font-semibold">Get set up</h2>
         <ol className="space-y-2">

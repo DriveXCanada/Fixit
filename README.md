@@ -2,27 +2,51 @@
 
 A web marketplace where Halifax-area auto repair shops post open bay time and drivers book it
 online. Shops pay $4.99 per completed booking, invoiced monthly.
-Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend, Stripe.
+Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend, Stripe
+and Mapbox are optional add-ons.
 
-Build status: **step 1** (Postgres tables, row-level security, seed data) and **step 2**
-(shop portal: sign-up, login, profile, jobs, availability) are done.
+**Build status:** all of v1 from the handover (build order steps 1–9) is in place. Texts, emails,
+card payments and street-level geocoding switch on when their keys are set (see below); until
+then the product runs fully, with messages logged in the admin panel instead of sent.
 
-## Shop portal (`/shop`)
+## What's where
 
-- `/shop/signup`, `/shop/login`: email + password. New shops start as `pending` (hidden from
-  drivers) until an admin activates them.
-- `/shop` overview with a setup checklist, `/shop/profile` (owner only; staff see it read-only),
-  `/shop/jobs` (add, edit, hide/remove; jobs with bookings are hidden, not deleted),
-  `/shop/availability` (one-off or weekly blocks, delete).
-- Login: bcrypt password hashes, a random session token in an httpOnly cookie (only its sha256 is
-  stored, in `sessions`), 30-day sessions, and a lock after 10 failed attempts per email in
-  15 minutes (`login_failures`). Code in `lib/auth.ts`.
-- Every portal query runs through `withRole('app_authenticated', userId, ...)`, so row-level
-  security limits each user to their own shop. Server actions are in `app/shop/actions.ts`.
-- Not yet: password reset (needs email, which comes with Resend), inviting staff, and geocoding
-  the shop address to lat/lng (needed for distance search in step 3). The slot math,
-search and invoicing rules from the handover notes are also in the database, so later steps
-call them instead of re-implementing them.
+| Area | Pages |
+|---|---|
+| Public site | `/` search (postal code or area, date, job type) → `/search` results with tap-to-book times → `/s/<shop>` shop page → `/book` request form → `/b/<token>` status page (linked in every text) |
+| Shop portal | `/shop/signup`, `/shop/login`, `/shop` overview, `/shop/requests` (accept / decline, countdown, live refresh), `/shop/bookings` (contacts after accepting; Completed / No-show), `/shop/jobs`, `/shop/availability`, `/shop/billing`, `/shop/profile` |
+| Admin | `/admin` dashboard, `/admin/shops` (approve, pause, reactivate), `/admin/bookings` (search, status history), `/admin/invoices` (create, email, mark paid / overdue), `/admin/feedback` (no-show disputes first), `/admin/messages` (every text and email) |
+
+Scheduled jobs run inside the app every minute (`lib/startup.ts`, `lib/jobs.ts`): expire
+unanswered requests and text the driver; send the "How was your service?" text 2 hours after an
+appointment; on the 1st, create and email last month's invoices; mark invoices overdue 30 days
+after sending. All are safe to re-run. `POST /api/cron/run` with `Authorization: Bearer
+$CRON_SECRET` triggers them from outside if you ever need to.
+
+## Railway variables
+
+| Variable | Needed? | What it does |
+|---|---|---|
+| `DATABASE_URL` | yes | `${{Postgres.DATABASE_URL}}`. Used for migrations only. |
+| `APP_DB_PASSWORD` | yes | Password for the app's restricted `squeezein_app` login. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for the admin panel | Creates (or updates) this login as an admin on each start. Password 10+ characters. |
+| `E_TRANSFER_EMAIL` | recommended | Where shops send Interac e-Transfers; printed on invoices. |
+| `DEMO_DATA` | optional | `on` always loads demo shops; `off` never does. Unset: demo loads while there are no real active shops, until an admin removes it. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | for real texts | `TWILIO_FROM` is the Canadian number (+1902…) or a Messaging Service SID (MG…). Point the number's incoming-message webhook at `https://<domain>/api/twilio/inbound` for feedback replies. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | for real emails | `EMAIL_FROM` like `Squeeze-In <hello@yourdomain.ca>` on a domain verified in Resend. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | for card payments | Each invoice gets a payment link. Add a webhook for `checkout.session.completed` at `https://<domain>/api/stripe/webhook`. |
+| `MAPBOX_TOKEN` | optional | Street-level geocoding of shop addresses. Without it, distances use postal-area centres. |
+| `TAX_RATE` | when HST-registered | `0.15` adds HST to new invoices. |
+| `REQUEST_EXPIRY_MINUTES` | optional | How long shops have to answer (default 60). |
+| `APP_URL` | optional | Public URL for links in texts. Defaults to Railway's public domain. |
+
+## Demo data
+
+Four demo shops ("(demo)" in the name, made-up addresses, 555-01xx numbers) with jobs, weekly open
+time and bookings in every state, plus last month's invoices and a no-show dispute. The shop login
+page shows one-click "Try a demo shop" buttons while demo data is loaded. Texts and emails for
+demo bookings are only logged, never sent. Admin → Dashboard has **Reset demo data** (fresh
+pending requests, which expire after about an hour) and **Remove demo data for launch**.
 
 ## Privacy rule: driver contact is hidden until the shop accepts
 
@@ -108,13 +132,17 @@ are Halifax wall-clock time.
 ## Layout
 
 ```
+app/                       pages: public site, /shop portal, /admin, /api (health, cron, Twilio, Stripe)
+lib/db.ts                  withRole(): the only way app code queries the database
+lib/auth.ts                login, sessions
+lib/notify.ts, messaging.ts  texts and emails (sent, or logged without a provider)
+lib/jobs.ts, startup.ts    scheduled jobs, admin bootstrap, demo loading
+lib/invoices.ts, stripe.ts invoice emails and card payment links
+lib/demo.ts                demo data
 db/migrations/*.sql        schema: tables, roles, grants, RLS, views, functions
-db/seed.sql                LOCAL ONLY: 3 fake HRM shops (1 paused), admin, staff, sample bookings
+db/seed.sql                LOCAL ONLY test data (known passwords)
 db/tests/*.test.sql        pgTAP tests
-scripts/migrate.mjs        applies new migrations once each (npm run migrate)
-scripts/test-db.sh         fresh throwaway DB + migrate + seed + tests (npm run test:db)
-app/                       Next.js app (placeholder home page, /api/health)
-lib/db.ts                  withRole(): the only way app code should query
+scripts/migrate.mjs        applies new migrations once each (Railway pre-deploy)
 railway.json               build, pre-deploy migrate, start, health check
 ```
 
@@ -124,12 +152,11 @@ Needs Node 20+ and a local Postgres 15+ with `pgtap` installed:
 
 ```sh
 npm install
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/squeezein_test npm run test:db
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/squeezein_test npm run test:db   # schema tests
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/squeezein_dev APP_DB_PASSWORD=dev-password \
+  ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=dev-password-1 npm run migrate
+DATABASE_URL=... APP_DB_PASSWORD=dev-password ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run dev
 ```
-
-Seed logins (local only, password `password123`): `admin@example.com`,
-`harbourview@example.com` (owner), `writer.harbourview@example.com` (staff),
-`lakeside@example.com`, `basinroad@example.com` (paused shop).
 
 ## Deploying on Railway
 
@@ -141,8 +168,9 @@ Railway builds the app from GitHub and runs `npm run migrate` before each deploy
 2. In the new service's **Variables**, add:
    - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference; use your Postgres service's name)
    - `APP_DB_PASSWORD` = a long random string, letters and digits only
+   - `ADMIN_EMAIL` and `ADMIN_PASSWORD` for your admin login (see the variables table above)
 3. Deploy. The pre-deploy log shows `applying 20261204000000_init_schema.sql ... ok`, and
-   `/api/health` returns `{"ok":true,"activeShops":0}`.
+   `/api/health` returns `{"ok":true,...}` (`activeShops` counts demo shops too).
 4. Under **Settings → Networking**, generate a domain to open the site.
 
 Every push to the deployed branch redeploys and applies any new migrations. **Never load
@@ -154,8 +182,9 @@ step; app code must only query through `withRole()`.
 
 ## Open questions that touch the schema
 
-- Pending expiry: `create_booking_request(..., p_expires_in => '60 minutes')`, capped at the
-  appointment start. Change the default once 30 vs 60 minutes is decided.
-- Driver cancellation: `cancelled` and `cancelled_at` exist, with no function yet. Cancelled
+- Pending expiry: 60 minutes, capped at the appointment start. Set `REQUEST_EXPIRY_MINUTES` once
+  30 vs 60 is decided.
+- Driver cancellation: `cancelled` and `cancelled_at` exist, with no screen yet. Cancelled
   bookings hide the contact.
-- HST: pass `p_tax_rate => 0.15` to `generate_monthly_invoices` once registered.
+- Bookings need 30 minutes' lead time (in `available_start_times`), so a shop can answer first.
+- HST: set `TAX_RATE=0.15` once registered.

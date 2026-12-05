@@ -1,0 +1,97 @@
+import Link from 'next/link';
+import { SearchForm } from '@/components/search-form';
+import { SiteHeader } from '@/components/site-header';
+import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
+import { locate } from '@/lib/geo';
+import { searchOpenings, type Opening } from '@/lib/public-data';
+import { addDays, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
+
+export const metadata = { title: 'Openings · Squeeze-In' };
+
+type Params = { where?: string; date?: string; type?: string };
+
+export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const p = await searchParams;
+  const today = ymd();
+  const date = isYmd(p.date) && p.date >= today ? p.date : today;
+  const where = (p.where ?? '').slice(0, 60);
+  const type = p.type && isJobCategory(p.type) ? p.type : '';
+  const place = locate(where);
+
+  let error: string | null = null;
+  let results: Opening[] = [];
+  if (!type) error = 'Choose what you need done.';
+  else if (!place) error = "We couldn't find that postal code or area. Try a Halifax-area postal code like B3H 1A1, or an area like Dartmouth.";
+  else results = await searchOpenings(date, type, place.lat, place.lng);
+
+  // Group job rows by shop.
+  const shops = new Map<string, { o: Opening; jobs: Opening[] }>();
+  for (const r of results) {
+    const s = shops.get(r.shop_id) ?? { o: r, jobs: [] };
+    s.jobs.push(r);
+    shops.set(r.shop_id, s);
+  }
+  const qs = (d: string) => `/search?${new URLSearchParams({ where, date: d, type })}`;
+
+  return (
+    <>
+      <SiteHeader />
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+        <div className="card"><SearchForm where={where} date={date} type={type} today={today} compact /></div>
+
+        {error ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-red-800">{error}</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h1 className="text-xl font-bold">
+                {JOB_CATEGORIES[type as keyof typeof JOB_CATEGORIES]} near {place!.label} · {formatLongDay(`${date}T12:00:00Z`)}
+              </h1>
+              <div className="flex gap-3 text-sm">
+                {date > today && <Link className="underline" href={qs(addDays(date, -1))}>← Earlier day</Link>}
+                <Link className="underline" href={qs(addDays(date, 1))}>Next day →</Link>
+              </div>
+            </div>
+            {shops.size === 0 && (
+              <div className="card space-y-2">
+                <p className="font-medium">No openings that day.</p>
+                <p className="text-sm text-slate-600">
+                  Shops add open time as their day changes. <Link className="underline" href={qs(addDays(date, 1))}>Try the next day</Link>.
+                </p>
+              </div>
+            )}
+            <ul className="space-y-4">
+              {[...shops.values()].map(({ o, jobs }) => (
+                <li key={o.shop_id} className="card space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <Link href={`/s/${o.shop_slug}?date=${date}`} className="text-lg font-semibold underline-offset-2 hover:underline">
+                      {o.shop_name}
+                    </Link>
+                    {o.distance_km != null && <span className="text-sm text-slate-600">{o.distance_km.toFixed(1)} km</span>}
+                  </div>
+                  <p className="text-sm text-slate-600">{o.address}</p>
+                  {jobs.map((j) => (
+                    <div key={j.job_id}>
+                      <p className="mb-2 text-sm font-medium">{j.job_name} <span className="font-normal text-slate-500">· about {j.duration_minutes} min</span></p>
+                      <div className="flex flex-wrap gap-2">
+                        {j.start_times.map((t) => (
+                          <Link key={new Date(t).toISOString()}
+                                href={`/book?${new URLSearchParams({ job: j.job_id, start: new Date(t).toISOString() })}`}
+                                className="btn btn-secondary min-h-10 px-3 py-1 text-sm">
+                            {formatTime(t)}
+                          </Link>
+                        ))}
+                        <Link href={`/s/${o.shop_slug}?${new URLSearchParams({ date, job: j.job_id })}`}
+                              className="self-center text-sm underline">More times</Link>
+                      </div>
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </main>
+    </>
+  );
+}

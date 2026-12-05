@@ -1,16 +1,23 @@
 import Link from 'next/link';
+import { currentUserIsAdmin } from '@/lib/admin';
+import { portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 import { logOut } from '../actions';
 
-const NAV = [
-  { href: '/shop', label: 'Overview' },
-  { href: '/shop/jobs', label: 'Jobs' },
-  { href: '/shop/availability', label: 'Availability' },
-  { href: '/shop/profile', label: 'Profile' },
-];
-
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const { user, shop } = await getPortalContext();
+  const counts = shop ? await portalCounts(user.id, shop.id) : null;
+  const admin = await currentUserIsAdmin();
+
+  const nav = [
+    { href: '/shop', label: 'Overview' },
+    { href: '/shop/requests', label: 'Requests', badge: counts?.pending },
+    { href: '/shop/bookings', label: 'Bookings', badge: counts?.needs_outcome },
+    { href: '/shop/jobs', label: 'Jobs' },
+    { href: '/shop/availability', label: 'Availability' },
+    { href: '/shop/billing', label: 'Billing' },
+    { href: '/shop/profile', label: 'Profile' },
+  ];
 
   return (
     <div className="min-h-dvh bg-slate-50">
@@ -20,16 +27,22 @@ export default async function PortalLayout({ children }: { children: React.React
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Squeeze-In</p>
             <p className="truncate font-semibold">{shop?.name ?? user.email}</p>
           </div>
-          <form action={logOut}>
-            <button className="text-sm font-medium text-slate-600 underline">Log out</button>
-          </form>
+          <div className="flex items-center gap-4">
+            {admin && <Link href="/admin" className="text-sm font-medium text-slate-600 underline">Admin</Link>}
+            <form action={logOut}>
+              <button className="text-sm font-medium text-slate-600 underline">Log out</button>
+            </form>
+          </div>
         </div>
         {shop && (
           <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-2 pb-2">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <Link key={n.href} href={n.href}
-                    className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
                 {n.label}
+                {!!n.badge && (
+                  <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{n.badge}</span>
+                )}
               </Link>
             ))}
           </nav>
@@ -49,10 +62,19 @@ export default async function PortalLayout({ children }: { children: React.React
                 Your shop is paused and hidden from drivers. Contact Squeeze-In to reactivate it.
               </p>
             )}
+            {!!counts?.needs_outcome && (
+              <p className="mb-6 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                {counts.needs_outcome} past {counts.needs_outcome === 1 ? 'booking needs' : 'bookings need'} marking
+                as completed or no-show. <Link href="/shop/bookings" className="font-semibold underline">Mark them</Link>
+              </p>
+            )}
             {children}
           </>
         ) : (
-          <p className="card">This login isn&apos;t linked to a shop.</p>
+          <div className="card space-y-2">
+            <p>This login isn&apos;t linked to a shop.</p>
+            {admin && <Link href="/admin" className="font-semibold underline">Go to the admin panel</Link>}
+          </div>
         )}
       </main>
     </div>

@@ -19,6 +19,10 @@ import {
   slugify,
   str,
 } from '@/lib/format';
+import { isAdmin } from '@/lib/admin';
+import { demoOwnerEmail } from '@/lib/demo';
+import { geocodeShop } from '@/lib/geo';
+import { notifyConfirmed, notifyDeclined } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 
 // ---------------------------------------------------------------------------
@@ -77,6 +81,7 @@ export async function signUp(form: FormData): Promise<ActionResult> {
   if ('error' in profile) return profile;
 
   const passwordHash = await hashPassword(password);
+  const point = await geocodeShop(profile.address_line, profile.city, profile.postal_code);
   let userId: string;
   try {
     // New user + shop in one transaction. Runs as app_service because the
@@ -102,11 +107,11 @@ export async function signUp(form: FormData): Promise<ActionResult> {
       // status defaults to 'pending'; the insert trigger makes this user the owner.
       await db.query(
         `insert into public.shops (owner_user_id, slug, name, address_line, city, postal_code, phone,
-                                   hours, makes_serviced, billing_email, notify_sms_phone)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+                                   hours, makes_serviced, billing_email, notify_sms_phone, lat, lng)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [id, slug, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
-         profile.notify_sms_phone],
+         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null],
       );
       return id;
     });
@@ -131,6 +136,21 @@ export async function logIn(form: FormData): Promise<ActionResult> {
   if (!result) return { error: 'Email or password is incorrect.' };
 
   await startSession(result);
+  redirect((await isAdmin(result)) ? '/admin' : '/shop');
+}
+
+/** One-click login to a demo shop. Only demo owners (no password) qualify. */
+export async function demoLogIn(key: string): Promise<ActionResult> {
+  const id = await withRole('app_service', null, async (db) => {
+    const { rows } = await db.query<{ id: string }>(
+      `select u.id from public.users u join public.shops s on s.owner_user_id = u.id
+        where u.email = $1 and s.slug like 'demo-%' and u.password_hash is null`,
+      [demoOwnerEmail(key)],
+    );
+    return rows[0]?.id ?? null;
+  });
+  if (!id) return { error: 'Demo data is not loaded.' };
+  await startSession(id);
   redirect('/shop');
 }
 
@@ -154,17 +174,19 @@ export async function updateProfile(form: FormData): Promise<ActionResult> {
   if (shop.role !== 'owner') return { error: 'Only the shop owner can edit the profile.' };
   const profile = readProfile(form);
   if ('error' in profile) return profile;
+  const point = await geocodeShop(profile.address_line, profile.city, profile.postal_code);
 
   try {
     const updated = await withRole('app_authenticated', user.id, (db) =>
       db.query(
         `update public.shops
             set name = $2, address_line = $3, city = $4, postal_code = $5, phone = $6, hours = $7,
-                makes_serviced = $8, billing_email = $9, notify_sms_phone = $10
+                makes_serviced = $8, billing_email = $9, notify_sms_phone = $10,
+                lat = coalesce($11, lat), lng = coalesce($12, lng)
           where id = $1`,
         [shop.id, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
-         profile.notify_sms_phone],
+         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null],
       ),
     );
     if (!updated.rowCount) return { error: 'Only the shop owner can edit the profile.' };
@@ -285,6 +307,60 @@ export async function deleteBlock(blockId: string): Promise<ActionResult> {
     );
   } catch (err) {
     return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return {};
+}
+
+// ---------------------------------------------------------------------------
+// Requests and bookings
+// ---------------------------------------------------------------------------
+function bookingError(err: unknown): string {
+  const e = err as { code?: string; message?: string };
+  if (e?.code === 'P0001' || e?.code === 'P0002') {
+    if (e.message?.includes('expired')) return 'This request has expired.';
+    if (e.message?.includes('not started')) return "The appointment time hasn't arrived yet.";
+    if (e.message?.includes('not found')) return 'Booking not found.';
+    return 'This booking has already been answered.';
+  }
+  return dbErrorMessage(err);
+}
+
+export async function acceptRequest(bookingId: string): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.accept_booking($1)', [bookingId]));
+  } catch (err) {
+    revalidatePath('/shop', 'layout');
+    return { error: bookingError(err) };
+  }
+  await notifyConfirmed(bookingId);
+  revalidatePath('/shop', 'layout');
+  redirect(`/shop/bookings?accepted=${bookingId}`);
+}
+
+export async function declineRequest(bookingId: string): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.decline_booking($1)', [bookingId]));
+  } catch (err) {
+    revalidatePath('/shop', 'layout');
+    return { error: bookingError(err) };
+  }
+  await notifyDeclined(bookingId);
+  revalidatePath('/shop', 'layout');
+  redirect('/shop/requests?declined=1');
+}
+
+export async function markOutcome(bookingId: string, outcome: 'completed' | 'no_show'): Promise<ActionResult> {
+  const { user } = await portal();
+  if (outcome !== 'completed' && outcome !== 'no_show') return { error: 'Unknown outcome.' };
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query('select public.mark_booking_outcome($1, $2)', [bookingId, outcome]),
+    );
+  } catch (err) {
+    return { error: bookingError(err) };
   }
   revalidatePath('/shop', 'layout');
   return {};

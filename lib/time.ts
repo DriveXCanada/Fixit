@@ -1,0 +1,50 @@
+// All times shown to people are Halifax time.
+export const TZ = 'America/Halifax';
+
+const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, ...opts });
+
+const dayFmt = fmt({ weekday: 'short', month: 'short', day: 'numeric' });
+const longDayFmt = fmt({ weekday: 'long', month: 'long', day: 'numeric' });
+const timeFmt = fmt({ hour: 'numeric', minute: '2-digit', hour12: true });
+const ymdFmt = fmt({ year: 'numeric', month: '2-digit', day: '2-digit' });
+const monthFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+
+export const toDate = (d: Date | string) => (typeof d === 'string' ? new Date(d) : d);
+
+/** 9:15 a.m. → "9:15am" */
+export function formatTime(d: Date | string): string {
+  return timeFmt.format(toDate(d)).replace(/\s*a\.?m\.?/i, 'am').replace(/\s*p\.?m\.?/i, 'pm').replace(':00', '');
+}
+/** "Mon, Dec 7" */
+export function formatDay(d: Date | string): string {
+  return dayFmt.format(toDate(d));
+}
+/** "Monday, December 7" */
+export function formatLongDay(d: Date | string): string {
+  return longDayFmt.format(toDate(d));
+}
+/** "Mon, Dec 7, 9:15am" */
+export function formatDateTime(d: Date | string): string {
+  return `${formatDay(d)}, ${formatTime(d)}`;
+}
+/** YYYY-MM-DD in Halifax */
+export function ymd(d: Date | string = new Date()): string {
+  return ymdFmt.format(toDate(d));
+}
+/** "November 2026" for an invoice month (a YYYY-MM-DD or Date at month start) */
+export function formatMonth(d: Date | string): string {
+  const s = typeof d === 'string' ? d : d.toISOString();
+  return monthFmt.format(new Date(`${s.slice(0, 10)}T12:00:00Z`));
+}
+export function addDays(ymdStr: string, n: number): string {
+  const d = new Date(`${ymdStr}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+export function isYmd(s: string | undefined | null): s is string {
+  return !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`));
+}
+
+export function money(cents: number): string {
+  return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(cents / 100);
+}
