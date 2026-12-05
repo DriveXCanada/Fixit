@@ -11,6 +11,7 @@ type Row = {
   owner_email: string; created_at: Date; jobs: number; completed_this_month: number; completed_total: number;
   pending_requests: number; unmarked: number;
   agreement_version: string | null; agreement_accepted_at: Date | null;
+  stars: string | null; rated_visits: number | null;
 };
 
 export default async function AdminShops() {
@@ -19,6 +20,7 @@ export default async function AdminShops() {
     const { rows } = await db.query<Row>(
       `select s.id, s.name, s.slug, s.city, s.phone, s.billing_email, s.status, u.email as owner_email, s.created_at,
               s.agreement_version, s.agreement_accepted_at,
+              r.stars, r.completed_visits as rated_visits,
               (select count(*)::int from public.jobs j where j.shop_id = s.id and j.active) as jobs,
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'completed'
                  and b.start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as completed_this_month,
@@ -26,6 +28,7 @@ export default async function AdminShops() {
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'pending' and b.expires_at > now()) as pending_requests,
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.start_at <= now()) as unmarked
          from public.shops s join public.users u on u.id = s.owner_user_id
+         left join public.shop_ratings r on r.shop_id = s.id
         order by case s.status when 'pending' then 0 when 'active' then 1 else 2 end, s.name`,
     );
     return rows;
@@ -46,7 +49,10 @@ export default async function AdminShops() {
           <p className="text-sm">
             {s.jobs} jobs · {s.completed_this_month} completed this month · {s.completed_total} completed all-time ·{' '}
             {s.pending_requests} pending · <span className={s.unmarked ? 'font-semibold text-red-700' : ''}>{s.unmarked} unmarked</span> ·{' '}
-            {money(s.completed_this_month * 499)} this month
+            {money(s.completed_this_month * 499)} this month ·{' '}
+            {s.status !== 'active' ? 'no rating while not live'
+              : s.stars != null ? <span className="font-semibold">★ {Number(s.stars).toFixed(1)}</span>
+              : `rating pending (${s.rated_visits ?? 0} of 10 visits)`}
           </p>
           <p className="text-sm">
             Signed up {formatDateTime(s.created_at)} ·{' '}

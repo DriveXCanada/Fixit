@@ -54,3 +54,18 @@ export async function jobWithShop(jobId: string) {
     return rows[0] ?? null;
   });
 }
+
+export type ShopRating = {
+  shop_id: string; completed_visits: number; visits_needed: number;
+  answer_rate: string | null; kept_rate: string | null; stars: string | null;
+};
+
+/** Reliability ratings for the given shops (active shops only). */
+export async function ratingsFor(shopIds: string[]): Promise<Map<string, ShopRating>> {
+  if (!shopIds.length) return new Map();
+  return withRole('app_anon', null, async (db) => {
+    const { rows } = await db.query<ShopRating>(
+      'select * from public.shop_ratings where shop_id = any($1::uuid[])', [shopIds]);
+    return new Map(rows.map((r) => [r.shop_id, r]));
+  });
+}

@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ShopRatingBadge } from '@/components/shop-rating';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
-import { shopBySlug, startTimes } from '@/lib/public-data';
+import { ratingsFor, shopBySlug, startTimes } from '@/lib/public-data';
 import { addDays, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
 
 export default async function ShopPage({
@@ -17,6 +18,7 @@ export default async function ShopPage({
   const date = isYmd(sp.date) && sp.date >= today ? sp.date : today;
   const job = jobs.find((j) => j.id === sp.job) ?? jobs[0];
   const times = job ? await startTimes(job.id, date) : [];
+  const rating = (await ratingsFor([shop.id])).get(shop.id);
   const href = (d: string) => `/s/${slug}?${new URLSearchParams({ date: d, ...(job ? { job: job.id } : {}) })}`;
 
   return (
@@ -25,6 +27,7 @@ export default async function ShopPage({
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
         <section>
           <h1 className="text-2xl font-bold">{shop.name}</h1>
+          <div className="my-2"><ShopRatingBadge r={rating} detail /></div>
           <p className="text-slate-600">{shop.address_line}, {shop.city}, {shop.province} {shop.postal_code}</p>
           <p className="text-slate-600"><a className="underline" href={`tel:${shop.phone}`}>{formatPhone(shop.phone)}</a></p>
           {shop.hours && <p className="mt-2 text-sm"><span className="font-medium">Hours:</span> {shop.hours}</p>}

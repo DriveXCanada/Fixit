@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { AgreementText } from '@/components/agreement-text';
+import { ShopRatingBadge } from '@/components/shop-rating';
+import { ratingsFor } from '@/lib/public-data';
 import { withRole } from '@/lib/db';
 import { formatLongDay } from '@/lib/time';
 import { acceptAgreement } from '../actions';
@@ -26,6 +28,7 @@ export default async function OverviewPage() {
   });
 
   const live = await portalCounts(user.id, shop.id);
+  const rating = shop.status === 'active' ? (await ratingsFor([shop.id])).get(shop.id) : undefined;
 
   const steps = [
     { done: true, label: 'Create your shop profile', href: '/shop/profile' },
@@ -71,6 +74,16 @@ export default async function OverviewPage() {
             </li>
           ))}
         </ol>
+      </section>
+      <section className="card space-y-2">
+        <h2 className="font-semibold">Your reliability rating</h2>
+        {rating ? <ShopRatingBadge r={rating} detail /> : (
+          <p className="text-sm text-slate-600">Your rating starts once your shop is live.</p>
+        )}
+        <p className="text-xs text-slate-500">
+          Drivers see this on your listing and can sort by it. It goes up when you accept requests in time and
+          keep the appointments you accept, and when you mark them honestly. Driver no-shows don&apos;t count against you.
+        </p>
       </section>
       <section className="grid grid-cols-2 gap-3">
         <Link href="/shop/jobs" className="card hover:border-slate-400">

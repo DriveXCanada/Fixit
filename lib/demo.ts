@@ -266,5 +266,18 @@ export async function loadDemoData(): Promise<void> {
     await add('basin', 'inspection', await at(d2, '10:00'), 'confirmed');
     await add('basin', 'oil', await lastMonth(10, '08:00'), 'completed');
     await add('clayton', 'oil', await thisMonthPast(28), 'completed');
+
+    // Older history (2-5 months back) so the two main demo shops have 10+
+    // completed visits and a star rating; Basin and Clayton stay "pending".
+    const monthsAgo = (i: number) => lastMonth(35 + i * 9, i % 2 ? '10:00' : '14:00');
+    const hv = ['oil', 'tires', 'brakes', 'oil', 'diag', 'tires', 'oil', 'brakes'];
+    for (let i = 0; i < hv.length; i++) await add('harbourview', hv[i], await monthsAgo(i), 'completed');
+    await add('harbourview', 'diag', await monthsAgo(3), 'declined');
+    const ls = ['tires', 'battery', 'mount', 'tires', 'tires', 'battery', 'mount', 'tires', 'tires'];
+    for (let i = 0; i < ls.length; i++) await add('lakeside', ls[i], await monthsAgo(i), 'completed');
+    await add('lakeside', 'tires', await monthsAgo(1), 'completed', { feedback: ['They never touched my car', 'no'] });
+    await add('lakeside', 'battery', await monthsAgo(2), 'expired');
+    await add('lakeside', 'tires', await monthsAgo(4), 'expired');
+    await add('lakeside', 'mount', await monthsAgo(5), 'declined');
   });
 }

@@ -1,14 +1,15 @@
 import Link from 'next/link';
+import { ShopRatingBadge } from '@/components/shop-rating';
 import { SearchForm } from '@/components/search-form';
 import { SiteHeader } from '@/components/site-header';
 import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
 import { locate } from '@/lib/geo';
-import { searchOpenings, type Opening } from '@/lib/public-data';
+import { ratingsFor, searchOpenings, type Opening } from '@/lib/public-data';
 import { addDays, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
 
 export const metadata = { title: 'Openings · Squeeze-In' };
 
-type Params = { where?: string; date?: string; type?: string };
+type Params = { where?: string; date?: string; type?: string; sort?: string };
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
@@ -31,7 +32,16 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     s.jobs.push(r);
     shops.set(r.shop_id, s);
   }
-  const qs = (d: string) => `/search?${new URLSearchParams({ where, date: d, type })}`;
+  const sort = p.sort === 'rating' ? 'rating' : 'near';
+  const ratings = await ratingsFor([...shops.keys()]);
+  const list = [...shops.values()];
+  if (sort === 'rating') {
+    // Rated shops first, best first; then pending ones; nearest first within a tie.
+    const key = (id: string) => { const r = ratings.get(id); return r?.stars != null ? Number(r.stars) : -1; };
+    list.sort((a, b) => key(b.o.shop_id) - key(a.o.shop_id) || (a.o.distance_km ?? 0) - (b.o.distance_km ?? 0));
+  }
+  const qs = (d: string, s: string = sort) =>
+    `/search?${new URLSearchParams({ where, date: d, type, ...(s === 'rating' ? { sort: s } : {}) })}`;
 
   return (
     <>
@@ -60,8 +70,16 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 </p>
               </div>
             )}
+            {shops.size > 1 && (
+              <p className="flex items-center gap-2 text-sm">
+                <span className="text-slate-600">Sort:</span>
+                {sort === 'near' ? <span className="font-semibold">Nearest</span> : <Link className="underline" href={qs(date, 'near')}>Nearest</Link>}
+                <span aria-hidden>·</span>
+                {sort === 'rating' ? <span className="font-semibold">Most reliable</span> : <Link className="underline" href={qs(date, 'rating')}>Most reliable</Link>}
+              </p>
+            )}
             <ul className="space-y-4">
-              {[...shops.values()].map(({ o, jobs }) => (
+              {list.map(({ o, jobs }) => (
                 <li key={o.shop_id} className="card space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <Link href={`/s/${o.shop_slug}?date=${date}`} className="text-lg font-semibold underline-offset-2 hover:underline">
@@ -70,6 +88,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                     {o.distance_km != null && <span className="text-sm text-slate-600">{o.distance_km.toFixed(1)} km</span>}
                   </div>
                   <p className="text-sm text-slate-600">{o.address}</p>
+                  <ShopRatingBadge r={ratings.get(o.shop_id)} />
                   {jobs.map((j) => (
                     <div key={j.job_id}>
                       <p className="mb-2 text-sm font-medium">{j.job_name} <span className="font-normal text-slate-500">· about {j.duration_minutes} min</span></p>

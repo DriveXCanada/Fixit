@@ -53,6 +53,17 @@ Shops. The database refuses to activate a shop that hasn't approved the agreemen
 signed up earlier see an approval box on their Overview. Change `AGREEMENT_VERSION` whenever the
 wording changes. Have a lawyer review the wording before launch.
 
+## Reliability rating (stars)
+
+Each live shop gets 1.0–5.0 stars, computed in the database (`shop_ratings` view) from its own
+bookings over the last 12 months: half from how often it accepts requests (vs. declining or
+letting them expire), half from how often it keeps accepted appointments (completed, or a driver
+no-show the driver doesn't dispute) vs. breaking them (left unmarked 2+ days, a no-show the driver
+says was served, or "completed" when the driver says they weren't served). Driver no-shows don't
+count against the shop. Until a shop has **10 completed visits** it shows **Pending rating** with
+its progress. Drivers see stars on search results and shop pages and can sort by
+"Most reliable"; shops see theirs on Overview; admins see it on Shops.
+
 ## Troubleshooting
 
 `/api/health?details=1` shows which part is failing (database login, roles, migrations, admin
