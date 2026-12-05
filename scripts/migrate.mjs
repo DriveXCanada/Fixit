@@ -3,13 +3,15 @@
 //
 //   DATABASE_URL     owner connection (Railway's Postgres DATABASE_URL). Used
 //                    only here, never by the running app.
-//   APP_DB_PASSWORD  optional: (re)sets the password of the squeezein_app
-//                    login role that the app connects as.
+//   APP_DB_PASSWORD  optional: the password for the squeezein_app login role
+//                    the app connects as. If unset, it is derived from the
+//                    owner password in DATABASE_URL (same as lib/db.ts).
 //
 // On Railway, run it as the app service's pre-deploy command: npm run migrate
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import pg from 'pg';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations');
@@ -19,10 +21,8 @@ if (!url) {
   process.exit(1);
 }
 
-if (process.env.RAILWAY_ENVIRONMENT_NAME && !process.env.APP_DB_PASSWORD) {
-  console.error('APP_DB_PASSWORD is not set: the app could not log in. Add it to the service variables.');
-  process.exit(1);
-}
+const appPassword = process.env.APP_DB_PASSWORD
+  || createHash('sha256').update(`squeezein_app:${decodeURIComponent(new URL(url).password)}`).digest('hex');
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
@@ -58,11 +58,8 @@ try {
     }
   }
 
-  if (process.env.APP_DB_PASSWORD) {
-    const pw = client.escapeLiteral(process.env.APP_DB_PASSWORD);
-    await client.query(`alter role squeezein_app login password ${pw}`);
-    console.log('squeezein_app login password set');
-  }
+  await client.query(`alter role squeezein_app login password ${client.escapeLiteral(appPassword)}`);
+  console.log('squeezein_app login password set');
   console.log('migrations up to date');
 } finally {
   await client.end();

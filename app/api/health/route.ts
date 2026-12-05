@@ -40,7 +40,7 @@ async function details() {
 
   const settings = {
     DATABASE_URL: !!process.env.DATABASE_URL,
-    APP_DB_PASSWORD: !!process.env.APP_DB_PASSWORD,
+    APP_DB_PASSWORD_optional: !!process.env.APP_DB_PASSWORD,
     ADMIN_EMAIL: !!process.env.ADMIN_EMAIL,
     ADMIN_PASSWORD_10_plus_chars: (process.env.ADMIN_PASSWORD ?? '').length >= 10,
   };

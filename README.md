@@ -27,8 +27,8 @@ $CRON_SECRET` triggers them from outside if you ever need to.
 
 | Variable | Needed? | What it does |
 |---|---|---|
-| `DATABASE_URL` | yes | `${{Postgres.DATABASE_URL}}`. Used for migrations only. |
-| `APP_DB_PASSWORD` | yes | Password for the app's restricted `squeezein_app` login. |
+| `DATABASE_URL` | yes | A reference to `${{Postgres.DATABASE_URL}}`. The app applies migrations with it on start, and derives the restricted `squeezein_app` login from it. |
+| `APP_DB_PASSWORD` | optional | Overrides the derived password for `squeezein_app`. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | for the admin panel | Creates (or updates) this login as an admin on each start. Password 10+ characters. |
 | `DEMO_DATA` | optional | `on` always loads demo shops; `off` never does. Unset: demo loads while there are no real active shops, until an admin removes it. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | for real texts | `TWILIO_FROM` is the Canadian number (+1902…) or a Messaging Service SID (MG…). Point the number's incoming-message webhook at `https://<domain>/api/twilio/inbound` for feedback replies. |
@@ -205,7 +205,6 @@ Railway builds the app from GitHub and runs `npm run migrate` before each deploy
    drivexcanada/fixit**.
 2. In the new service's **Variables**, add:
    - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference; use your Postgres service's name)
-   - `APP_DB_PASSWORD` = a long random string, letters and digits only
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD` for your admin login (see the variables table above)
 3. Deploy. The pre-deploy log shows `applying 20261204000000_init_schema.sql ... ok`, and
    `/api/health` returns `{"ok":true,...}` (`activeShops` counts demo shops too).

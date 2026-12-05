@@ -1,4 +1,6 @@
 import 'server-only';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { hashPassword } from '@/lib/auth';
 import { withRole } from '@/lib/db';
@@ -55,11 +57,29 @@ async function maybeLoadDemo(): Promise<void> {
   console.log('demo data loaded');
 }
 
+/**
+ * Applies any new migrations (scripts/migrate.mjs, safe to run repeatedly and
+ * concurrently). Railway's pre-deploy step does this too; running it here as
+ * well means the database is set up even if that step isn't configured.
+ */
+function migrate(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(process.cwd(), 'scripts', 'migrate.mjs')], { stdio: 'inherit' });
+    child.on('error', reject);
+    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`migrate exited with ${code}`))));
+  });
+}
+
 let started = false;
 
 export async function startup(): Promise<void> {
   if (started) return;
   started = true;
+  try {
+    await migrate();
+  } catch (err) {
+    console.error('database migration failed', err);
+  }
   try {
     await ensureAdmin();
     await maybeLoadDemo();

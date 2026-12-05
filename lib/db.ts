@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import pg from 'pg';
 
 // The app connects as squeezein_app, a login role with no privileges of its
@@ -5,19 +6,30 @@ import pg from 'pg';
 // the request; row-level security then decides what that request may see.
 //
 // Connection: APP_DATABASE_URL if set, otherwise DATABASE_URL with the user
-// and password swapped for squeezein_app / APP_DB_PASSWORD.
+// swapped for squeezein_app. Its password is APP_DB_PASSWORD if set, else
+// derived from the owner password in DATABASE_URL (scripts/migrate.mjs sets
+// the same one), so DATABASE_URL is the only variable Railway needs.
 
 export type DbRole = 'app_anon' | 'app_authenticated' | 'app_service';
 
 function appConnectionString(): string {
   if (process.env.APP_DATABASE_URL) return process.env.APP_DATABASE_URL;
   const base = process.env.DATABASE_URL;
-  const password = process.env.APP_DB_PASSWORD;
-  if (!base || !password) throw new Error('Set APP_DATABASE_URL, or DATABASE_URL and APP_DB_PASSWORD');
+  if (!base) {
+    throw new Error('DATABASE_URL is not set on the app service. In Railway: app service → Variables → '
+      + 'Add Reference → your Postgres service → DATABASE_URL.');
+  }
   const url = new URL(base);
+  const password = process.env.APP_DB_PASSWORD || derivedAppPassword(base);
   url.username = 'squeezein_app';
   url.password = password;
   return url.toString();
+}
+
+/** Same derivation as scripts/migrate.mjs. Anyone who can read it already has the owner login. */
+export function derivedAppPassword(ownerUrl: string): string {
+  const owner = decodeURIComponent(new URL(ownerUrl).password);
+  return createHash('sha256').update(`squeezein_app:${owner}`).digest('hex');
 }
 
 const globalForPool = globalThis as unknown as { squeezeInPool?: pg.Pool };
