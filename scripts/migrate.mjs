@@ -15,9 +15,26 @@ import { createHash } from 'node:crypto';
 import pg from 'pg';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'db', 'migrations');
-const url = process.env.DATABASE_URL;
+// Same lookup as ownerDatabaseUrl() in lib/db.ts.
+function ownerDatabaseUrl() {
+  const e = process.env;
+  for (const v of [e.DATABASE_URL, e.DATABASE_PRIVATE_URL, e.POSTGRES_URL, e.DATABASE_PUBLIC_URL]) {
+    if (v && v.trim()) return v.trim();
+  }
+  if (e.PGHOST && e.PGUSER) {
+    const u = new URL('postgresql://localhost');
+    u.hostname = e.PGHOST;
+    u.port = e.PGPORT || '5432';
+    u.username = e.PGUSER;
+    u.password = e.PGPASSWORD || '';
+    u.pathname = `/${e.PGDATABASE || 'railway'}`;
+    return u.toString();
+  }
+  return null;
+}
+const url = ownerDatabaseUrl();
 if (!url) {
-  console.error('DATABASE_URL is not set');
+  console.error('DATABASE_URL is not set: add it to the app service as a reference to the Postgres DATABASE_URL');
   process.exit(1);
 }
 

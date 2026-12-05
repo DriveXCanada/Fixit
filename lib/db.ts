@@ -12,12 +12,36 @@ import pg from 'pg';
 
 export type DbRole = 'app_anon' | 'app_authenticated' | 'app_service';
 
+/**
+ * The owner connection string. DATABASE_URL normally; if a reference was
+ * added under another name, Railway's other Postgres variables work too.
+ */
+export function ownerDatabaseUrl(): string | null {
+  const e = process.env;
+  for (const v of [e.DATABASE_URL, e.DATABASE_PRIVATE_URL, e.POSTGRES_URL, e.DATABASE_PUBLIC_URL]) {
+    if (v && v.trim()) return v.trim();
+  }
+  if (e.PGHOST && e.PGUSER) {
+    const u = new URL('postgresql://localhost');
+    u.hostname = e.PGHOST;
+    u.port = e.PGPORT || '5432';
+    u.username = e.PGUSER;
+    u.password = e.PGPASSWORD || '';
+    u.pathname = `/${e.PGDATABASE || 'railway'}`;
+    return u.toString();
+  }
+  return null;
+}
+
 function appConnectionString(): string {
   if (process.env.APP_DATABASE_URL) return process.env.APP_DATABASE_URL;
-  const base = process.env.DATABASE_URL;
+  const base = ownerDatabaseUrl();
   if (!base) {
-    throw new Error('DATABASE_URL is not set on the app service. In Railway: app service → Variables → '
-      + 'Add Reference → your Postgres service → DATABASE_URL.');
+    throw new Error(process.env.DATABASE_URL === ''
+      ? 'DATABASE_URL is set but empty: its reference points at a service name that does not exist. '
+        + 'Edit it and pick your Postgres service from the list.'
+      : 'DATABASE_URL is not set on the app service. In Railway: app service -> Variables -> New Variable -> '
+        + 'Add Reference -> your Postgres service -> DATABASE_URL, then click Deploy to apply.');
   }
   const url = new URL(base);
   const password = process.env.APP_DB_PASSWORD || derivedAppPassword(base);

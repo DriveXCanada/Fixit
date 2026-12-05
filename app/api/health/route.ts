@@ -1,4 +1,4 @@
-import { withRole } from '@/lib/db';
+import { ownerDatabaseUrl, withRole } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,8 +38,13 @@ async function details() {
     }
   };
 
+  const dbu = process.env.DATABASE_URL;
   const settings = {
-    DATABASE_URL: !!process.env.DATABASE_URL,
+    DATABASE_URL: dbu === undefined ? 'missing' : dbu.trim() === '' ? 'set but EMPTY (reference points nowhere)' : 'set',
+    database_connection_found: !!ownerDatabaseUrl(),
+    // Names only, never values: shows what this service can see.
+    database_variable_names: Object.keys(process.env).filter((k) => /^(DATABASE|PG|POSTGRES)/i.test(k)).sort(),
+    railway_service: process.env.RAILWAY_SERVICE_NAME ?? null,
     APP_DB_PASSWORD_optional: !!process.env.APP_DB_PASSWORD,
     ADMIN_EMAIL: !!process.env.ADMIN_EMAIL,
     ADMIN_PASSWORD_10_plus_chars: (process.env.ADMIN_PASSWORD ?? '').length >= 10,
