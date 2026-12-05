@@ -56,7 +56,48 @@ export function derivedAppPassword(ownerUrl: string): string {
   return createHash('sha256').update(`squeezein_app:${owner}`).digest('hex');
 }
 
-const globalForPool = globalThis as unknown as { squeezeInPool?: pg.Pool };
+const globalForPool = globalThis as unknown as { squeezeInPool?: pg.Pool; squeezeInRepairAt?: number };
+
+/**
+ * If the app login's password doesn't match (28P01), reset it with the owner
+ * connection, as scripts/migrate.mjs would. At most once a minute.
+ */
+async function repairAppLogin(): Promise<boolean> {
+  const now = Date.now();
+  if (globalForPool.squeezeInRepairAt && now - globalForPool.squeezeInRepairAt < 60_000) return false;
+  globalForPool.squeezeInRepairAt = now;
+  const owner = ownerDatabaseUrl();
+  if (!owner || process.env.APP_DATABASE_URL) return false;
+  const client = new pg.Client({ connectionString: owner });
+  try {
+    await client.connect();
+    const exists = await client.query("select 1 from pg_roles where rolname = 'squeezein_app'");
+    if (!exists.rowCount) {
+      console.error('squeezein_app role is missing: the database migrations have not run');
+      return false;
+    }
+    const pw = client.escapeLiteral(process.env.APP_DB_PASSWORD || derivedAppPassword(owner));
+    await client.query(`alter role squeezein_app with login password ${pw}`);
+    console.log('reset the squeezein_app login password');
+    await globalForPool.squeezeInPool?.end().catch(() => {});
+    globalForPool.squeezeInPool = undefined;
+    return true;
+  } catch (err) {
+    console.error('could not repair the squeezein_app login', err);
+    return false;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+async function connect(): Promise<pg.PoolClient> {
+  try {
+    return await pool().connect();
+  } catch (err) {
+    if ((err as { code?: string }).code === '28P01' && (await repairAppLogin())) return pool().connect();
+    throw err;
+  }
+}
 
 function pool(): pg.Pool {
   globalForPool.squeezeInPool ??= new pg.Pool({ connectionString: appConnectionString(), max: 10 });
@@ -72,7 +113,7 @@ export async function withRole<T>(
 ): Promise<T> {
   if (!ROLES.includes(role)) throw new Error(`unknown role ${role}`);
   if (role === 'app_authenticated' && !userId) throw new Error('app_authenticated needs a user id');
-  const client = await pool().connect();
+  const client = await connect();
   try {
     await client.query('begin');
     await client.query(`set local role ${role}`);

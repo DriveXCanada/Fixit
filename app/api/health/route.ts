@@ -1,4 +1,5 @@
 import { ownerDatabaseUrl, withRole } from '@/lib/db';
+import { lastMigrate } from '@/lib/startup';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,6 +72,7 @@ async function details() {
     ok,
     version: (process.env.RAILWAY_GIT_COMMIT_SHA ?? 'unknown').slice(0, 7),
     settings,
+    migration_on_start: lastMigrate(),
     checks,
   }, { headers: { 'Cache-Control': 'no-store' } });
 }

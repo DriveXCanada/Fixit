@@ -62,11 +62,27 @@ async function maybeLoadDemo(): Promise<void> {
  * concurrently). Railway's pre-deploy step does this too; running it here as
  * well means the database is set up even if that step isn't configured.
  */
+export type MigrateResult = { ok: boolean; at: string; output: string };
+const g = globalThis as unknown as { squeezeInMigrate?: MigrateResult };
+export const lastMigrate = () => g.squeezeInMigrate ?? null;
+
 function migrate(): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(process.cwd(), 'scripts', 'migrate.mjs')], { stdio: 'inherit' });
-    child.on('error', reject);
-    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`migrate exited with ${code}`))));
+    let output = '';
+    const child = spawn(process.execPath, [path.join(process.cwd(), 'scripts', 'migrate.mjs')], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const collect = (chunk: Buffer, to: NodeJS.WriteStream) => { output += chunk.toString(); to.write(chunk); };
+    child.stdout.on('data', (c) => collect(c, process.stdout));
+    child.stderr.on('data', (c) => collect(c, process.stderr));
+    const finish = (ok: boolean, extra = '') => {
+      g.squeezeInMigrate = { ok, at: new Date().toISOString(), output: (output + extra).slice(-2000) };
+    };
+    child.on('error', (err) => { finish(false, String(err)); reject(err); });
+    child.on('exit', (code) => {
+      finish(code === 0, code === 0 ? '' : `\nexited with ${code}`);
+      if (code === 0) resolve(); else reject(new Error(`migrate exited with ${code}`));
+    });
   });
 }
 
