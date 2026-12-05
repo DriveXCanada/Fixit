@@ -2,7 +2,7 @@
 
 A web marketplace where Halifax-area auto repair shops post open bay time and drivers book it
 online. Shops pay $4.99 per completed booking, invoiced monthly.
-Stack: Next.js (App Router) on Vercel, Supabase (Postgres, Auth, RLS), Twilio, Resend, Stripe.
+Stack: Next.js (App Router) deployed from GitHub to Railway, Supabase (Postgres, Auth, RLS), Twilio, Resend, Stripe.
 
 This repo is at **build step 1**: Supabase tables, row-level security and seed data. The slot math,
 search and invoicing rules from the handover notes are also in the database, so later steps
