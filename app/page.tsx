@@ -69,6 +69,9 @@ export default function Home() {
 
       <footer className="bg-ink pb-8 text-center text-xs text-steel">
         <Link href="/agreement" className="hover:text-white">Shop service agreement</Link>
+        <p className="mt-2">
+          A <a href="https://drivexcanada.com" className="font-bold text-white/80 hover:text-white">DriveX</a> product
+        </p>
       </footer>
     </div>
   );

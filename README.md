@@ -1,5 +1,7 @@
 # Squeeze-In
 
+*A DriveX product.*
+
 A web marketplace where Halifax-area auto repair shops post open bay time and drivers book it
 online. Shops owe $4.99 per completed booking. **No money moves through the app**: drivers pay the
 shop directly, and the owner bills shops outside the app using the admin monthly reports.
