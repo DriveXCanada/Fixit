@@ -61,6 +61,23 @@ starting price (`price_is_from`, shown as "From $…"). Prices show in search re
 page and on the booking form, as "$79.99 + tax"; unpriced jobs say "Price on request". Search
 can sort by **Lowest price** (unpriced shops last). The app takes no payment: drivers pay the shop.
 
+## Drop-off appointments
+
+Drivers can drop the car off in the morning and leave it for the day instead of booking a time.
+
+- **Shop owner, Profile → Drop-off appointments:** cars per day (0 = off), the drop-off window
+  (default 7:30–9:00am), a ready-for-pickup time (default 5pm), and which weekdays.
+- **Jobs page:** each job is booked "at a set time" (default), "at a set time, or drop off for
+  the day", or "drop off for the day only".
+- **Drivers** see an orange **Drop-off** button in search and on the shop page (with "N left" when
+  2 or fewer remain), pick the day, and send the request. A request expires after the usual 60
+  minutes or when the drop-off window closes, whichever is first.
+- Drop-offs don't use the timed bays. Each day takes up to the shop's car limit, counting accepted
+  and still-waiting drop-off requests (`dropoff_spots_left`, `create_dropoff_request`).
+- The shop sees a **DROP-OFF** tag. Driver contact stays hidden until the shop accepts, the same as
+  timed bookings (same `booking_contacts` row-level security). A drop-off only needs a
+  "completed / no-show" outcome after its drop-off window ends.
+
 ## Reliability rating (stars)
 
 Each live shop gets 1.0–5.0 stars, computed in the database (`shop_ratings` view) from its own

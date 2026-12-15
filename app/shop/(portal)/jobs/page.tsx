@@ -8,10 +8,10 @@ export const metadata = { title: 'Jobs · Squeeze-In' };
 
 type Job = {
   id: string; name: string; category: string; duration_minutes: number; active: boolean;
-  price_cents: number | null; price_is_from: boolean;
+  price_cents: number | null; price_is_from: boolean; booking_mode: 'timed' | 'dropoff' | 'both';
 };
 
-function JobFields({ job }: { job?: Job }) {
+function JobFields({ job, dropoffOn }: { job?: Job; dropoffOn: boolean }) {
   return (
     <div className="space-y-3">
     <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -48,6 +48,17 @@ function JobFields({ job }: { job?: Job }) {
         Starting price (shown as &ldquo;From $…&rdquo;, final cost may be higher)
       </label>
     </div>
+    <label className="block sm:max-w-md">
+      <span className="label">How drivers book this job</span>
+      <select className="input" name="booking_mode" defaultValue={job?.booking_mode ?? 'timed'}>
+        <option value="timed">At a set time</option>
+        <option value="both">At a set time, or drop off for the day</option>
+        <option value="dropoff">Drop off for the day only</option>
+      </select>
+      {!dropoffOn && job?.booking_mode && job.booking_mode !== 'timed' && (
+        <span className="hint text-brand-dark">Drop-offs are off for your shop. Turn them on in Profile.</span>
+      )}
+    </label>
     </div>
   );
 }
@@ -58,12 +69,13 @@ export default async function JobsPage() {
 
   const jobs = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<Job>(
-      `select id, name, category, duration_minutes, active, price_cents, price_is_from from public.jobs
+      `select id, name, category, duration_minutes, active, price_cents, price_is_from, booking_mode from public.jobs
         where shop_id = $1 order by active desc, name`,
       [shop.id],
     );
     return rows;
   });
+  const dropoffOn = shop.dropoff_capacity > 0;
 
   return (
     <div className="space-y-6">
@@ -74,12 +86,17 @@ export default async function JobsPage() {
           in your open blocks. Adding a pre-tax price is optional; priced jobs show it in search, and
           drivers can sort by lowest price.
         </p>
+        <p className="mt-1 text-sm text-slate-600">
+          {dropoffOn
+            ? 'Drop-offs are on. Set a job to "drop off for the day" to let drivers leave the car in the morning.'
+            : <>Want drivers to drop the car off in the morning and leave it for the day? Turn on drop-offs in <a className="underline" href="/shop/profile#dropoff">Profile</a>.</>}
+        </p>
       </div>
 
       <section className="card">
         <h2 className="mb-3 font-semibold">Add a job</h2>
         <ActionForm action={createJob} submitLabel="Add job" pendingLabel="Adding…" resetOnSuccess>
-          <JobFields />
+          <JobFields dropoffOn={dropoffOn} />
         </ActionForm>
       </section>
 
@@ -89,7 +106,7 @@ export default async function JobsPage() {
         {jobs.map((job) => (
           <div key={job.id} className={`card ${job.active ? '' : 'opacity-70'}`}>
             <ActionForm action={updateJob.bind(null, job.id)} submitLabel="Save" variant="secondary">
-              <JobFields job={job} />
+              <JobFields job={job} dropoffOn={dropoffOn} />
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="active" defaultChecked={job.active} className="h-4 w-4" />
                 Offered to drivers

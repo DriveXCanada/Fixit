@@ -4,13 +4,14 @@ import { AutoRefresh, Countdown } from '@/components/live';
 import { SiteHeader } from '@/components/site-header';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { formatLongDay, formatTime, ymd } from '@/lib/time';
+import { bookingWhen, ymd } from '@/lib/time';
 
 export const metadata = { title: 'Your booking · Squeeze-In', robots: { index: false } };
 
 type Status = {
   status: string; start_at: Date; end_at: Date; expires_at: Date; requested_at: Date; job_id: string; job_name: string;
   job_category: string; shop_slug: string; shop_name: string; shop_phone: string; shop_address: string; shop_postal_code: string;
+  is_dropoff: boolean; dropoff_until: Date | null;
 };
 
 export default async function StatusPage({
@@ -27,7 +28,7 @@ export default async function StatusPage({
 
   const pending = b.status === 'pending' && new Date(b.expires_at) > new Date();
   const again = `/search?${new URLSearchParams({ where: b.shop_postal_code, date: ymd(b.start_at) < ymd() ? ymd() : ymd(b.start_at), type: b.job_category })}`;
-  const when = `${formatLongDay(b.start_at)} at ${formatTime(b.start_at)}`;
+  const when = bookingWhen(b);
 
   const headline: Record<string, [string, string]> = {
     pending: ['Request sent', 'bg-amber-50 text-amber-900'],
@@ -57,6 +58,9 @@ export default async function StatusPage({
         <section className="card space-y-1">
           <p className="text-lg font-semibold">{b.job_name}</p>
           <p>{when}</p>
+          {b.is_dropoff && b.status === 'confirmed' && (
+            <p className="text-sm text-slate-600">Bring your keys to the front counter during the drop-off window. The shop will contact you when it&apos;s ready.</p>
+          )}
           <p className="font-medium">{b.shop_name}</p>
           <p className="text-slate-600">{b.shop_address}</p>
           {b.status === 'confirmed' && (

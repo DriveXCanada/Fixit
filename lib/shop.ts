@@ -20,6 +20,11 @@ export type Shop = {
   role: 'owner' | 'staff';
   agreement_version: string | null;
   agreement_accepted_at: Date | null;
+  dropoff_capacity: number;
+  dropoff_from: string;
+  dropoff_until: string;
+  dropoff_ready_by: string;
+  dropoff_days: number[];
 };
 
 export type PortalContext = { user: CurrentUser; shop: Shop | null };
@@ -31,7 +36,9 @@ export const getPortalContext = cache(async (): Promise<PortalContext> => {
     const { rows } = await db.query<Shop>(
       `select s.id, s.slug, s.name, s.address_line, s.city, s.province, s.postal_code, s.phone,
               s.hours, s.makes_serviced, s.billing_email, s.notify_sms_phone, s.status, su.role,
-              s.agreement_version, s.agreement_accepted_at
+              s.agreement_version, s.agreement_accepted_at,
+              s.dropoff_capacity, s.dropoff_from::text, s.dropoff_until::text, s.dropoff_ready_by::text,
+              s.dropoff_days
          from public.shops s
          join public.shop_users su on su.shop_id = s.id and su.user_id = $1
         order by su.created_at

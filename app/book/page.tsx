@@ -2,17 +2,25 @@ import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { SiteHeader } from '@/components/site-header';
 import { config } from '@/lib/config';
-import { jobWithShop } from '@/lib/public-data';
-import { formatLongDay, formatTime, priceText } from '@/lib/time';
-import { requestBooking } from './actions';
+import { dropoffSpots, jobWithShop } from '@/lib/public-data';
+import { dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
+import { requestBooking, requestDropoff } from './actions';
 
 export const metadata = { title: 'Request a booking · Squeeze-In' };
 
-export default async function BookPage({ searchParams }: { searchParams: Promise<{ job?: string; start?: string }> }) {
-  const { job: jobId, start } = await searchParams;
+export default async function BookPage({ searchParams }: {
+  searchParams: Promise<{ job?: string; start?: string; dropoff?: string }>;
+}) {
+  const { job: jobId, start, dropoff } = await searchParams;
   const job = jobId && /^[0-9a-f-]{36}$/.test(jobId) ? await jobWithShop(jobId) : null;
-  const startDate = start ? new Date(start) : null;
-  const valid = job && startDate && !Number.isNaN(startDate.getTime()) && startDate > new Date();
+  // Drop-off: ?dropoff=YYYY-MM-DD. Timed: ?start=<ISO time>.
+  const dropoffDate = isYmd(dropoff) && dropoff >= ymd() ? dropoff : null;
+  const spots = job && dropoffDate ? await dropoffSpots(job.id, dropoffDate) : 0;
+  const startDate = !dropoffDate && start ? new Date(start) : null;
+  const valid = job && (dropoffDate ? spots > 0 : startDate && !Number.isNaN(startDate.getTime()) && startDate > new Date());
+  const action = !job ? null : dropoffDate
+    ? requestDropoff.bind(null, job.id, dropoffDate)
+    : requestBooking.bind(null, job.id, startDate?.toISOString() ?? '');
   const isDemo = job?.shop_slug.startsWith('demo-');
 
   return (
@@ -21,7 +29,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
       <main className="mx-auto max-w-lg space-y-6 px-4 py-6">
         {!valid ? (
           <div className="card space-y-2">
-            <p>That time isn&apos;t available any more.</p>
+            <p>{dropoffDate ? 'That drop-off day is full or no longer available.' : 'That time isn\u2019t available any more.'}</p>
             <Link href="/" className="font-semibold underline">Search again</Link>
           </div>
         ) : (
@@ -33,16 +41,25 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
                 <p className="font-semibold">{priceText(job.price_cents, job.price_is_from)}
                   <span className="font-normal text-slate-500"> · listed price, you pay the shop directly</span></p>
               )}
-              <p>{formatLongDay(startDate)} at {formatTime(startDate)}</p>
+              {dropoffDate ? (
+                <>
+                  <p><span className="mr-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>
+                    {formatLongDay(`${dropoffDate}T12:00:00Z`)}</p>
+                  <p className="text-slate-700">{dropoffText(job.dropoff_from, job.dropoff_until, job.dropoff_ready_by)}.
+                    Leave your car for the day; the shop texts if anything changes.</p>
+                </>
+              ) : (
+                <p>{formatLongDay(startDate!)} at {formatTime(startDate!)}</p>
+              )}
               <p className="text-slate-600">{job.shop_name} · {job.address}</p>
-              <Link href={`/s/${job.shop_slug}`} className="text-sm underline">Change time</Link>
+              <Link href={`/s/${job.shop_slug}`} className="text-sm underline">{dropoffDate ? 'Change day' : 'Change time'}</Link>
             </section>
             {isDemo && (
               <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 This is a demo shop. Use made-up details; no texts are sent for demo bookings.
               </p>
             )}
-            <ActionForm action={requestBooking.bind(null, job.id, startDate.toISOString())}
+            <ActionForm action={action!}
                         submitLabel="Send request" pendingLabel="Sending…">
               <label className="block">
                 <span className="label">Your name</span>

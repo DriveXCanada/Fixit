@@ -2,7 +2,8 @@ import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
 import { appUrl } from '@/lib/config';
 import { getPortalContext } from '@/lib/shop';
-import { updateProfile } from '../../actions';
+import { dropoffText, WEEKDAYS, weekdaysText } from '@/lib/time';
+import { updateDropoff, updateProfile } from '../../actions';
 
 export const metadata = { title: 'Profile · Squeeze-In' };
 
@@ -24,6 +25,56 @@ export default async function ProfilePage() {
           <div className="space-y-4"><ProfileFields shop={shop} disabled /></div>
         )}
       </div>
+
+      <section id="dropoff" className="card space-y-3">
+        <h2 className="font-display text-xl uppercase tracking-wide">Drop-off appointments</h2>
+        <p className="text-sm text-slate-600">
+          Let drivers drop their car off in the morning and leave it for the day. Drop-offs don&rsquo;t use your
+          timed blocks: you choose how many cars a day you&rsquo;ll take, and drivers book a day instead of a time.
+          Then, on the Jobs page, choose which jobs can be booked as a drop-off.
+        </p>
+        <p className="text-sm font-semibold">
+          {shop.dropoff_capacity > 0
+            ? `On: up to ${shop.dropoff_capacity} car${shop.dropoff_capacity === 1 ? '' : 's'} a day, ${weekdaysText(shop.dropoff_days)}. ${dropoffText(shop.dropoff_from, shop.dropoff_until, shop.dropoff_ready_by)}.`
+            : 'Off: drivers can only book timed appointments.'}
+        </p>
+        {isOwner && (
+          <ActionForm action={updateDropoff} submitLabel="Save drop-off settings" variant="secondary">
+            <div className="grid gap-3 sm:grid-cols-4">
+              <label className="block">
+                <span className="label">Cars per day</span>
+                <input className="input" name="dropoff_capacity" type="number" min={0} max={50}
+                       defaultValue={shop.dropoff_capacity} />
+                <span className="hint">0 turns drop-offs off</span>
+              </label>
+              <label className="block">
+                <span className="label">Drop off from</span>
+                <input className="input" name="dropoff_from" type="time" defaultValue={shop.dropoff_from.slice(0, 5)} required />
+              </label>
+              <label className="block">
+                <span className="label">Drop off until</span>
+                <input className="input" name="dropoff_until" type="time" defaultValue={shop.dropoff_until.slice(0, 5)} required />
+              </label>
+              <label className="block">
+                <span className="label">Ready for pickup by</span>
+                <input className="input" name="dropoff_ready_by" type="time" defaultValue={shop.dropoff_ready_by.slice(0, 5)} required />
+              </label>
+            </div>
+            <fieldset>
+              <legend className="label">Days you take drop-offs</legend>
+              <div className="flex flex-wrap gap-3">
+                {WEEKDAYS.map((label, i) => (
+                  <label key={label} className="flex items-center gap-1.5 text-sm">
+                    <input type="checkbox" name="dropoff_days" value={i + 1} className="h-4 w-4"
+                           defaultChecked={shop.dropoff_days.includes(i + 1)} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </ActionForm>
+        )}
+      </section>
 
       <section className="card space-y-3">
         <h2 className="font-display text-xl uppercase tracking-wide">Your &ldquo;Book us on Squeeze-In&rdquo; badge</h2>

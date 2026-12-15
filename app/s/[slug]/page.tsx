@@ -3,8 +3,8 @@ import { notFound } from 'next/navigation';
 import { ShopRatingBadge } from '@/components/shop-rating';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
-import { ratingsFor, shopBySlug, startTimes } from '@/lib/public-data';
-import { addDays, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
+import { dropoffSpots, ratingsFor, shopBySlug, startTimes } from '@/lib/public-data';
+import { addDays, dropoffText, formatLongDay, formatTime, isYmd, priceText, weekdaysText, ymd } from '@/lib/time';
 
 export default async function ShopPage({
   params, searchParams,
@@ -17,7 +17,8 @@ export default async function ShopPage({
   const today = ymd();
   const date = isYmd(sp.date) && sp.date >= today ? sp.date : today;
   const job = jobs.find((j) => j.id === sp.job) ?? jobs[0];
-  const times = job ? await startTimes(job.id, date) : [];
+  const times = job && job.booking_mode !== 'dropoff' ? await startTimes(job.id, date) : [];
+  const spots = job && job.booking_mode !== 'timed' ? await dropoffSpots(job.id, date) : 0;
   const rating = (await ratingsFor([shop.id])).get(shop.id);
   const href = (d: string) => `/s/${slug}?${new URLSearchParams({ date: d, ...(job ? { job: job.id } : {}) })}`;
 
@@ -32,6 +33,10 @@ export default async function ShopPage({
           <p className="text-slate-600"><a className="underline" href={`tel:${shop.phone}`}>{formatPhone(shop.phone)}</a></p>
           {shop.hours && <p className="mt-2 text-sm"><span className="font-medium">Hours:</span> {shop.hours}</p>}
           <p className="text-sm"><span className="font-medium">Makes:</span> {shop.makes_serviced.length ? shop.makes_serviced.join(', ') : 'All makes'}</p>
+          {shop.offers_dropoff && (
+            <p className="text-sm"><span className="font-medium">Drop-off:</span> {weekdaysText(shop.dropoff_days)},{' '}
+              {dropoffText(shop.dropoff_from, shop.dropoff_until, shop.dropoff_ready_by).replace('Drop off', 'drop off')}</p>
+          )}
         </section>
 
         <section className="card space-y-4">
@@ -40,7 +45,7 @@ export default async function ShopPage({
             <label className="block">
               <span className="label">Job</span>
               <select className="input" name="job" defaultValue={job?.id}>
-                {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} (about {j.duration_minutes} min{priceText(j.price_cents, j.price_is_from) ? `, ${priceText(j.price_cents, j.price_is_from)}` : ''})</option>)}
+                {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} ({j.booking_mode === 'dropoff' ? 'drop-off' : `about ${j.duration_minutes} min`}{priceText(j.price_cents, j.price_is_from) ? `, ${priceText(j.price_cents, j.price_is_from)}` : ''})</option>)}
               </select>
             </label>
             <label className="block">
@@ -57,7 +62,21 @@ export default async function ShopPage({
             </div>
           </div>
           {!job && <p className="text-sm text-slate-600">This shop hasn&apos;t listed any jobs yet.</p>}
-          {job && times.length === 0 && <p className="text-sm text-slate-600">No open times that day.</p>}
+          {job && spots > 0 && (
+            <Link href={`/book?${new URLSearchParams({ job: job.id, dropoff: date })}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-brand bg-brand-tint px-3 py-3 text-sm hover:bg-white">
+              <span>
+                <span className="mr-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>
+                {dropoffText(shop.dropoff_from, shop.dropoff_until, shop.dropoff_ready_by)}
+              </span>
+              <span className="font-semibold">{spots <= 2 ? `${spots} left · ` : ''}Book drop-off →</span>
+            </Link>
+          )}
+          {job && times.length === 0 && spots === 0 && (
+            <p className="text-sm text-slate-600">
+              {job.booking_mode === 'dropoff' ? 'No drop-off spots that day.' : 'No open times that day.'}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {job && times.map((t) => (
               <Link key={new Date(t).toISOString()} className="btn btn-secondary min-h-10 px-3 py-1 text-sm"
@@ -74,7 +93,7 @@ export default async function ShopPage({
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {jobs.map((j) => (
               <li key={j.id} className="flex justify-between px-4 py-2 text-sm">
-                <span>{j.name} <span className="text-slate-500">· about {j.duration_minutes} min</span></span>
+                <span>{j.name} <span className="text-slate-500">· {j.booking_mode === 'dropoff' ? 'drop-off' : `about ${j.duration_minutes} min`}{j.booking_mode === 'both' && shop.offers_dropoff ? ' or drop-off' : ''}</span></span>
                 <span className={j.price_cents != null ? 'font-semibold' : 'text-slate-500'}>{priceText(j.price_cents, j.price_is_from) ?? 'Price on request'}</span>
               </li>
             ))}

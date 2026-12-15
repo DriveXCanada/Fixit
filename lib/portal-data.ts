@@ -21,6 +21,8 @@ export type InboxRow = {
   customer_name: string | null;
   customer_phone: string | null;
   customer_email: string | null;
+  is_dropoff: boolean;
+  dropoff_until: Date | null;
 };
 
 /** Reads the inbox view as the signed-in user: contact columns are NULL until accepted. */
@@ -29,7 +31,7 @@ export async function inbox(userId: string, shopId: string, where: string, order
     const { rows } = await db.query<InboxRow>(
       `select id, job_name, status, start_at, end_at, requested_at, expires_at, vehicle_year, vehicle_make,
               vehicle_model, problem, responded_at, completed_at, no_show_at, needs_outcome, contact_visible,
-              customer_name, customer_phone, customer_email
+              customer_name, customer_phone, customer_email, is_dropoff, dropoff_until
          from public.shop_booking_inbox
         where shop_id = $1 and (${where})
         order by ${order}`,

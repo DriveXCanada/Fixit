@@ -22,19 +22,22 @@ type DemoShop = {
   hours: string;
   makes: string[];
   bays: number;
-  jobs: { key: string; name: string; category: string; minutes: number; price?: number; from?: boolean }[];
+  jobs: { key: string; name: string; category: string; minutes: number; price?: number; from?: boolean;
+          mode?: 'timed' | 'dropoff' | 'both' }[];
+  /** Drop-off cars per day (0 or missing = off) and ISO weekdays. */
+  dropoff?: { cars: number; days: number[] };
 };
 
 const SHOPS: DemoShop[] = [
   {
     key: 'harbourview', name: 'Harbourview Auto (demo)', address: '1200 Demo Harbour Rd', city: 'Halifax',
     postal: 'B3K 1A1', lat: 44.661, lng: -63.597, phone: '+19025550101', hours: 'Mon–Fri 8–5, Sat 9–1',
-    makes: ['Honda', 'Toyota', 'Mazda', 'Ford'], bays: 2,
+    makes: ['Honda', 'Toyota', 'Mazda', 'Ford'], bays: 2, dropoff: { cars: 4, days: [1, 2, 3, 4, 5, 6] },
     jobs: [
       { key: 'tires', name: 'Tire swap (on rims)', category: 'tires', minutes: 30, price: 6999 },
-      { key: 'oil', name: 'Oil change', category: 'oil_change', minutes: 45, price: 7999 },
-      { key: 'brakes', name: 'Brake inspection', category: 'brakes', minutes: 60, price: 4999 },
-      { key: 'diag', name: 'Check engine light diagnostic', category: 'diagnostic', minutes: 60, price: 11999 },
+      { key: 'oil', name: 'Oil change', category: 'oil_change', minutes: 45, price: 7999, mode: 'both' },
+      { key: 'brakes', name: 'Brake inspection', category: 'brakes', minutes: 60, price: 4999, mode: 'both' },
+      { key: 'diag', name: 'Check engine light diagnostic', category: 'diagnostic', minutes: 60, price: 11999, mode: 'both' },
     ],
   },
   {
@@ -50,11 +53,11 @@ const SHOPS: DemoShop[] = [
   {
     key: 'basin', name: 'Basin Road Garage (demo)', address: '300 Demo Basin Rd', city: 'Bedford',
     postal: 'B4A 1A1', lat: 44.729, lng: -63.659, phone: '+19025550103', hours: 'Mon–Fri 7:30–5',
-    makes: ['Subaru', 'Hyundai', 'Kia'], bays: 2,
+    makes: ['Subaru', 'Hyundai', 'Kia'], bays: 2, dropoff: { cars: 3, days: [1, 2, 3, 4, 5] },
     jobs: [
       { key: 'oil', name: 'Synthetic oil change', category: 'oil_change', minutes: 45, price: 8999, from: true },
-      { key: 'inspection', name: 'NS motor vehicle inspection', category: 'inspection', minutes: 90 },
-      { key: 'brakes', name: 'Front brake pads', category: 'brakes', minutes: 120, price: 24999, from: true },
+      { key: 'inspection', name: 'NS motor vehicle inspection', category: 'inspection', minutes: 90, mode: 'dropoff' },
+      { key: 'brakes', name: 'Front brake pads', category: 'brakes', minutes: 120, price: 24999, from: true, mode: 'both' },
     ],
   },
   {
@@ -160,17 +163,19 @@ export async function loadDemoData(): Promise<void> {
       const { rows: [shop] } = await db.query<{ id: string }>(
         `insert into public.shops (owner_user_id, slug, name, address_line, city, province, postal_code, lat, lng,
                                    phone, hours, makes_serviced, billing_email, notify_sms_phone, status,
-                                   agreement_version, agreement_accepted_at, agreement_accepted_by)
-         values ($1, $2, $3, $4, $5, 'NS', $6, $7, $8, $9, $10, $11, $12, $9, 'active', 'demo', now(), $1) returning id`,
+                                   agreement_version, agreement_accepted_at, agreement_accepted_by,
+                                   dropoff_capacity, dropoff_days)
+         values ($1, $2, $3, $4, $5, 'NS', $6, $7, $8, $9, $10, $11, $12, $9, 'active', 'demo', now(), $1, $13, $14)
+         returning id`,
         [u.id, `${DEMO_PREFIX}${s.key}`, s.name, s.address, s.city, s.postal, s.lat, s.lng, s.phone, s.hours, s.makes,
-         demoOwnerEmail(s.key)],
+         demoOwnerEmail(s.key), s.dropoff?.cars ?? 0, s.dropoff?.days ?? [1, 2, 3, 4, 5]],
       );
       const jobs: Record<string, string> = {};
       for (const j of s.jobs) {
         const { rows: [job] } = await db.query<{ id: string }>(
-          `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from)
-           values ($1, $2, $3, $4, $5, $6) returning id`,
-          [shop.id, j.name, j.category, j.minutes, j.price ?? null, j.from ?? false],
+          `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from, booking_mode)
+           values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+          [shop.id, j.name, j.category, j.minutes, j.price ?? null, j.from ?? false, j.mode ?? 'timed'],
         );
         jobs[j.key] = job.id;
       }
@@ -200,7 +205,8 @@ export async function loadDemoData(): Promise<void> {
 
     const add = async (
       shopKey: string, jobKey: string, start: Date, status: string,
-      opts: { expiresInMin?: number; problem?: string; feedback?: [string, 'yes' | 'no' | 'unknown'] } = {},
+      opts: { expiresInMin?: number; problem?: string; feedback?: [string, 'yes' | 'no' | 'unknown'];
+              dropoff?: { until: Date; readyBy: Date } } = {},
     ) => {
       const shop = SHOPS.find((s) => s.key === shopKey)!;
       const minutes = shop.jobs.find((j) => j.key === jobKey)!.minutes;
@@ -208,7 +214,7 @@ export async function loadDemoData(): Promise<void> {
       const [year, make, model] = VEHICLES[n % VEHICLES.length];
       const phone = `+190255501${String(20 + (n % 80)).padStart(2, '0')}`;
       n++;
-      const end = new Date(start.getTime() + minutes * 60_000);
+      const end = opts.dropoff?.readyBy ?? new Date(start.getTime() + minutes * 60_000);
       const requested = status === 'pending' ? new Date(Date.now() - 5 * 60_000) : new Date(start.getTime() - 26 * 3_600_000);
       const expires = status === 'pending'
         ? new Date(Date.now() + (opts.expiresInMin ?? 45) * 60_000)
@@ -218,12 +224,14 @@ export async function loadDemoData(): Promise<void> {
       const past = end.getTime() < Date.now();
       const { rows: [b] } = await db.query<{ id: string }>(
         `insert into public.bookings (shop_id, job_id, start_at, end_at, status, vehicle_year, vehicle_make, vehicle_model,
-                                      problem, requested_at, expires_at, responded_at, completed_at, no_show_at, feedback_sent_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
+                                      problem, requested_at, expires_at, responded_at, completed_at, no_show_at, feedback_sent_at,
+                                      is_dropoff, dropoff_until)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) returning id`,
         [ids[shopKey].shop, ids[shopKey].jobs[jobKey], start, end, status, year, make, model, opts.problem ?? null,
          requested, expires, responded,
          status === 'completed' ? end : null, status === 'no_show' ? end : null,
-         past ? new Date(end.getTime() + 2 * 3_600_000) : null],
+         past ? new Date(end.getTime() + 2 * 3_600_000) : null,
+         !!opts.dropoff, opts.dropoff?.until ?? null],
       );
       await db.query(
         `insert into public.booking_contacts (booking_id, customer_name, customer_phone, customer_email, sms_consent_at)
@@ -257,6 +265,16 @@ export async function loadDemoData(): Promise<void> {
       { feedback: ['I was there at 10 and they did my tires. Not a no-show!', 'yes'] });
 
     // Lakeside
+    // Harbourview drop-offs: drop off 7:30–9, ready by 5.
+    const dropoff = async (day: number) => ({ until: await at(day, '09:00'), readyBy: await at(day, '17:00') });
+    await add('harbourview', 'diag', await at(d1, '07:30'), 'pending',
+      { expiresInMin: 40, problem: 'Engine light on. I can leave it all day.', dropoff: await dropoff(d1) });
+    await add('harbourview', 'brakes', await at(d2, '07:30'), 'confirmed',
+      { problem: 'Brakes feel soft. Dropping off before work.', dropoff: await dropoff(d2) });
+    await add('harbourview', 'oil', await lastMonth(10, '07:30'), 'completed', {
+      dropoff: { until: await lastMonth(10, '09:00'), readyBy: await lastMonth(10, '17:00') },
+    });
+
     await add('lakeside', 'mount', await at(d1, '15:00'), 'pending', { expiresInMin: 50, problem: 'New tires bought online, need mounting.' });
     await add('lakeside', 'tires', await at(d1, '09:00'), 'confirmed');
     await add('lakeside', 'battery', await thisMonthPast(30), 'completed', { feedback: ['All good', 'yes'] });

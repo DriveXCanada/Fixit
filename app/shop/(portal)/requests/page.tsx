@@ -2,7 +2,7 @@ import { ActionForm } from '@/components/action-form';
 import { AutoRefresh, Countdown } from '@/components/live';
 import { inbox, vehicleText } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
-import { formatDateTime, formatTime } from '@/lib/time';
+import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
 import { acceptRequest, declineRequest } from '../../actions';
 
 export const metadata = { title: 'Requests · Squeeze-In' };
@@ -36,7 +36,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
             <Countdown to={new Date(r.expires_at).toISOString()} />
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-slate-500">When</dt><dd className="font-medium">{formatDateTime(r.start_at)}–{formatTime(r.end_at)}</dd>
+            <dt className="text-slate-500">When</dt><dd className="font-medium">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.is_dropoff ? bookingWhenShort(r) : `${formatDateTime(r.start_at)}–${formatTime(r.end_at)}`}</dd>
             <dt className="text-slate-500">Vehicle</dt><dd>{vehicleText(r)}</dd>
             <dt className="text-slate-500">Problem</dt><dd>{r.problem || '—'}</dd>
             <dt className="text-slate-500">Driver</dt><dd className="text-slate-500">Shown after you accept</dd>

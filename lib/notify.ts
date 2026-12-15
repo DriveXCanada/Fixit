@@ -2,7 +2,7 @@ import 'server-only';
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { sendEmail, sendSms } from '@/lib/messaging';
-import { formatDateTime, formatTime } from '@/lib/time';
+import { bookingWhenShort, formatTime } from '@/lib/time';
 
 // Texts and emails for each step of a booking. Runs as app_service: it reads
 // the driver's contact to text them, but nothing here sends a driver's
@@ -12,6 +12,9 @@ type BookingInfo = {
   id: string;
   status: string;
   start_at: Date;
+  end_at: Date;
+  is_dropoff: boolean;
+  dropoff_until: Date | null;
   expires_at: Date;
   public_token: string;
   vehicle: string;
@@ -31,7 +34,7 @@ type BookingInfo = {
 async function load(bookingId: string): Promise<BookingInfo | null> {
   return withRole('app_service', null, async (db) => {
     const { rows } = await db.query<BookingInfo>(
-      `select b.id, b.status, b.start_at, b.expires_at, b.public_token,
+      `select b.id, b.status, b.start_at, b.end_at, b.is_dropoff, b.dropoff_until, b.expires_at, b.public_token,
               concat_ws(' ', b.vehicle_year::text, b.vehicle_make, b.vehicle_model) as vehicle,
               b.problem, j.name as job_name, s.name as shop_name, s.slug as shop_slug,
               s.phone as shop_phone,
@@ -56,7 +59,7 @@ export async function notifyRequestCreated(bookingId: string): Promise<void> {
   const b = await load(bookingId);
   if (!b) return;
   const meta = { bookingId: b.id, logOnly: isDemo(b) };
-  const when = formatDateTime(b.start_at);
+  const when = bookingWhenShort(b);
   const minutes = Math.max(1, Math.round((new Date(b.expires_at).getTime() - Date.now()) / 60_000));
 
   await sendSms(
@@ -97,7 +100,7 @@ export async function notifyConfirmed(bookingId: string): Promise<void> {
   const b = await load(bookingId);
   if (!b) return;
   const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'confirmed' };
-  const when = formatDateTime(b.start_at);
+  const when = bookingWhenShort(b);
   await sendSms(
     b.customer_phone,
     `Confirmed: ${b.job_name} at ${b.shop_name}, ${b.shop_address}, ${when}. ` +
@@ -132,7 +135,7 @@ export async function notifyDeclined(bookingId: string): Promise<void> {
   if (!b) return;
   await sendSms(
     b.customer_phone,
-    `Squeeze-In: ${b.shop_name} can't take your ${formatDateTime(b.start_at)} request. ` +
+    `Squeeze-In: ${b.shop_name} can't take your ${bookingWhenShort(b)} request. ` +
       `Find another time: ${statusUrl(b)}`,
     { bookingId: b.id, logOnly: isDemo(b), kind: 'declined' },
   );
@@ -143,7 +146,7 @@ export async function notifyExpired(bookingId: string): Promise<void> {
   if (!b) return;
   await sendSms(
     b.customer_phone,
-    `Squeeze-In: ${b.shop_name} didn't answer your ${formatDateTime(b.start_at)} request in time, ` +
+    `Squeeze-In: ${b.shop_name} didn't answer your ${bookingWhenShort(b)} request in time, ` +
       `so it has been cancelled. Find another time: ${statusUrl(b)}`,
     { bookingId: b.id, logOnly: isDemo(b), kind: 'expired' },
   );

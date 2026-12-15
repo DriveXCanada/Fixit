@@ -5,7 +5,7 @@ import { SiteHeader } from '@/components/site-header';
 import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
 import { locate } from '@/lib/geo';
 import { ratingsFor, searchOpenings, type Opening } from '@/lib/public-data';
-import { addDays, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
+import { addDays, dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
 
 export const metadata = { title: 'Openings · Squeeze-In' };
 
@@ -104,6 +104,17 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                           ? <span className="font-semibold text-ink">{priceText(j.price_cents, j.price_is_from)}</span>
                           : <span className="font-normal text-slate-500">Price on request</span>}
                       </p>
+                      {j.dropoff_spots > 0 && (
+                        <Link href={`/book?${new URLSearchParams({ job: j.job_id, dropoff: date })}`}
+                              className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-brand bg-brand-tint px-3 py-2 text-sm hover:bg-white">
+                          <span>
+                            <span className="mr-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>
+                            {dropoffText(j.dropoff_from, j.dropoff_until, j.dropoff_ready_by)}
+                          </span>
+                          <span className="font-semibold">{j.dropoff_spots <= 2 ? `${j.dropoff_spots} left · ` : ''}Book →</span>
+                        </Link>
+                      )}
+                      {j.start_times.length > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {j.start_times.map((t) => (
                           <Link key={new Date(t).toISOString()}
@@ -115,6 +126,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                         <Link href={`/s/${o.shop_slug}?${new URLSearchParams({ date, job: j.job_id })}`}
                               className="self-center text-sm underline">More times</Link>
                       </div>
+                      )}
                     </div>
                   ))}
                 </li>

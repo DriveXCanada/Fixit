@@ -76,3 +76,46 @@ export function parsePrice(input: string): number | null {
   if (!/^\d{1,6}(\.\d{1,2})?$/.test(s)) return NaN;
   return Math.round(Number(s) * 100);
 }
+
+/** "07:30:00" (a Postgres time) → "7:30am"; "17:00" → "5pm". */
+export function clock(t: string): string {
+  const [h, m] = t.split(':').map(Number);
+  const suffix = h < 12 ? 'am' : 'pm';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return m ? `${h12}:${String(m).padStart(2, '0')}${suffix}` : `${h12}${suffix}`;
+}
+
+/** "Drop off 7:30–9am, ready by 5pm" from Postgres times or booking timestamps. */
+export function dropoffText(from: string | Date, until: string | Date, readyBy: string | Date): string {
+  const c = (v: string | Date) => (typeof v === 'string' ? clock(v) : formatTime(v));
+  const [a, b] = [c(from), c(until)];
+  // "7:30–9am" when both are am/pm alike
+  const sameHalf = a.slice(-2) === b.slice(-2);
+  return `Drop off ${sameHalf ? a.slice(0, -2) : a}–${b}, ready by ${c(readyBy)}`;
+}
+
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+/** ISO weekday numbers (1 = Monday) → "Mon–Fri", "Mon–Sat", "Mon, Wed, Fri". */
+export function weekdaysText(days: number[]): string {
+  const d = [...new Set(days)].sort((x, y) => x - y);
+  if (!d.length) return 'no days';
+  const consecutive = d.every((v, i) => i === 0 || v === d[i - 1] + 1);
+  if (consecutive && d.length > 2) return `${WEEKDAYS[d[0] - 1]}–${WEEKDAYS[d[d.length - 1] - 1]}`;
+  return d.map((v) => WEEKDAYS[v - 1]).join(', ');
+}
+
+type WhenFields = { start_at: Date | string; end_at: Date | string; is_dropoff?: boolean; dropoff_until?: Date | string | null };
+/** "Monday, December 7 at 9:15am", or for a drop-off "Monday, December 7 (drop-off): drop off 7:30–9am, ready by 5pm". */
+export function bookingWhen(b: WhenFields): string {
+  if (b.is_dropoff && b.dropoff_until) {
+    return `${formatLongDay(b.start_at)} (drop-off): ${dropoffText(toDate(b.start_at), toDate(b.dropoff_until), toDate(b.end_at)).replace('Drop off', 'drop off')}`;
+  }
+  return `${formatLongDay(b.start_at)} at ${formatTime(b.start_at)}`;
+}
+/** Short form for texts: "Mon, Dec 7, 9:15am" or "Mon, Dec 7, drop off 7:30–9am, ready by 5pm". */
+export function bookingWhenShort(b: WhenFields): string {
+  if (b.is_dropoff && b.dropoff_until) {
+    return `${formatDay(b.start_at)}, ${dropoffText(toDate(b.start_at), toDate(b.dropoff_until), toDate(b.end_at)).replace('Drop off', 'drop off')}`;
+  }
+  return formatDateTime(b.start_at);
+}

@@ -5,6 +5,7 @@ export type Opening = {
   shop_id: string; shop_slug: string; shop_name: string; address: string; distance_km: number | null;
   job_id: string; job_name: string; duration_minutes: number; start_times: Date[];
   price_cents: number | null; price_is_from: boolean;
+  dropoff_spots: number; dropoff_from: string; dropoff_until: string; dropoff_ready_by: string;
 };
 
 export async function searchOpenings(
@@ -22,20 +23,22 @@ export async function searchOpenings(
 export type PublicShop = {
   id: string; slug: string; name: string; address_line: string; city: string; province: string;
   postal_code: string; phone: string; hours: string | null; makes_serviced: string[];
+  offers_dropoff: boolean; dropoff_from: string; dropoff_until: string; dropoff_ready_by: string; dropoff_days: number[];
 };
 export type PublicJob = {
   id: string; shop_id: string; name: string; category: string; duration_minutes: number;
-  price_cents: number | null; price_is_from: boolean;
+  price_cents: number | null; price_is_from: boolean; booking_mode: 'timed' | 'dropoff' | 'both';
 };
 
 export async function shopBySlug(slug: string): Promise<{ shop: PublicShop; jobs: PublicJob[] } | null> {
   return withRole('app_anon', null, async (db) => {
     const s = await db.query<PublicShop>(
-      `select id, slug, name, address_line, city, province, postal_code, phone, hours, makes_serviced
+      `select id, slug, name, address_line, city, province, postal_code, phone, hours, makes_serviced,
+              offers_dropoff, dropoff_from, dropoff_until, dropoff_ready_by, dropoff_days
          from public.public_shops where slug = $1`, [slug]);
     if (!s.rows[0]) return null;
     const j = await db.query<PublicJob>(
-      'select id, shop_id, name, category, duration_minutes, price_cents, price_is_from from public.public_jobs where shop_id = $1 order by name',
+      'select id, shop_id, name, category, duration_minutes, price_cents, price_is_from, booking_mode from public.public_jobs where shop_id = $1 order by name',
       [s.rows[0].id]);
     return { shop: s.rows[0], jobs: j.rows };
   });
@@ -50,8 +53,12 @@ export async function startTimes(jobId: string, date: string): Promise<Date[]> {
 
 export async function jobWithShop(jobId: string) {
   return withRole('app_anon', null, async (db) => {
-    const { rows } = await db.query<PublicJob & { shop_name: string; shop_slug: string; address: string }>(
-      `select j.id, j.shop_id, j.name, j.category, j.duration_minutes, j.price_cents, j.price_is_from, s.name as shop_name, s.slug as shop_slug,
+    const { rows } = await db.query<PublicJob & {
+      shop_name: string; shop_slug: string; address: string;
+      dropoff_from: string; dropoff_until: string; dropoff_ready_by: string;
+    }>(
+      `select j.id, j.shop_id, j.name, j.category, j.duration_minutes, j.price_cents, j.price_is_from, j.booking_mode,
+              s.dropoff_from, s.dropoff_until, s.dropoff_ready_by, s.name as shop_name, s.slug as shop_slug,
               s.address_line || ', ' || s.city as address
          from public.public_jobs j join public.public_shops s on s.id = j.shop_id where j.id = $1`,
       [jobId]);
@@ -71,5 +78,13 @@ export async function ratingsFor(shopIds: string[]): Promise<Map<string, ShopRat
     const { rows } = await db.query<ShopRating>(
       'select * from public.shop_ratings where shop_id = any($1::uuid[])', [shopIds]);
     return new Map(rows.map((r) => [r.shop_id, r]));
+  });
+}
+
+/** Drop-off spots left for a job on a date (0 when the shop doesn't offer drop-off then). */
+export async function dropoffSpots(jobId: string, date: string): Promise<number> {
+  return withRole('app_anon', null, async (db) => {
+    const { rows } = await db.query<{ n: number }>('select public.dropoff_spots_left($1, $2::date) as n', [jobId, date]);
+    return rows[0]?.n ?? 0;
   });
 }

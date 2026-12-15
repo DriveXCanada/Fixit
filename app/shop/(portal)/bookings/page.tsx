@@ -2,7 +2,7 @@ import { ActionForm } from '@/components/action-form';
 import { formatPhone } from '@/lib/format';
 import { inbox, vehicleText, type InboxRow } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
-import { formatDateTime, formatTime } from '@/lib/time';
+import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
 import { markOutcome } from '../../actions';
 
 export const metadata = { title: 'Bookings · Squeeze-In' };
@@ -30,7 +30,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   if (!shop) return null;
   const [needs, upcoming, history] = await Promise.all([
     inbox(user.id, shop.id, 'needs_outcome', 'start_at'),
-    inbox(user.id, shop.id, "status = 'confirmed' and start_at > now()", 'start_at'),
+    inbox(user.id, shop.id, "status = 'confirmed' and not needs_outcome", 'start_at'),
     inbox(user.id, shop.id,
       "status in ('completed','no_show','declined','expired','cancelled') and start_at > now() - interval '60 days'",
       'start_at desc'),
@@ -51,7 +51,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           <p className="text-sm text-slate-600">Completed bookings are billed $4.99. No-shows are not billed.</p>
           {needs.map((r) => (
             <article key={r.id} className="card space-y-2 border-blue-200">
-              <p className="font-semibold">{r.job_name} · {formatDateTime(r.start_at)}</p>
+              <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.job_name} · {bookingWhenShort(r)}</p>
               <p className="text-sm text-slate-600">{vehicleText(r)}</p>
               <Contact r={r} />
               <div className="flex flex-wrap gap-2">
@@ -69,7 +69,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         {upcoming.length === 0 && <p className="text-sm text-slate-600">No upcoming bookings.</p>}
         {upcoming.map((r) => (
           <article key={r.id} className={`card space-y-1 ${r.id === accepted ? 'border-green-400 ring-2 ring-green-200' : ''}`}>
-            <p className="font-semibold">{formatDateTime(r.start_at)}–{formatTime(r.end_at)} · {r.job_name}</p>
+            <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.is_dropoff ? bookingWhenShort(r) : `${formatDateTime(r.start_at)}–${formatTime(r.end_at)}`} · {r.job_name}</p>
             <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
             <Contact r={r} />
           </article>
@@ -82,7 +82,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {history.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-              <span>{formatDateTime(r.start_at)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}</span>
+              <span>{r.is_dropoff ? 'Drop-off ' : ''}{formatDateTime(r.start_at)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}</span>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                 r.status === 'completed' ? 'bg-green-100 text-green-800'
                 : r.status === 'no_show' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>

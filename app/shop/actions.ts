@@ -216,6 +216,44 @@ export async function updateProfile(form: FormData): Promise<ActionResult> {
   return { message: 'Profile saved.' };
 }
 
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export async function updateDropoff(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can change drop-off settings.' };
+  const capacity = Number(str(form, 'dropoff_capacity') || '0');
+  if (!Number.isInteger(capacity) || capacity < 0 || capacity > 50) {
+    return { error: 'Cars per day must be a whole number from 0 to 50.' };
+  }
+  const from = str(form, 'dropoff_from');
+  const until = str(form, 'dropoff_until');
+  const readyBy = str(form, 'dropoff_ready_by');
+  if (![from, until, readyBy].every((t) => TIME_RE.test(t))) return { error: 'Enter all three times.' };
+  if (!(from < until && until < readyBy)) {
+    return { error: 'Drop-off must start before it ends, and cars must be ready after drop-off closes.' };
+  }
+  const days = [...new Set(form.getAll('dropoff_days').map(Number))]
+    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+    .sort((a, b) => a - b);
+  if (capacity > 0 && days.length === 0) return { error: 'Pick at least one day for drop-offs.' };
+  try {
+    const r = await withRole('app_authenticated', user.id, (db) =>
+      db.query(
+        `update public.shops
+            set dropoff_capacity = $2, dropoff_from = $3, dropoff_until = $4, dropoff_ready_by = $5,
+                dropoff_days = $6
+          where id = $1`,
+        [shop.id, capacity, from, until, readyBy, days],
+      ),
+    );
+    if (!r.rowCount) return { error: 'Only the shop owner can change drop-off settings.' };
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return { message: capacity > 0 ? 'Drop-off settings saved.' : 'Drop-offs turned off.' };
+}
+
 function readJob(form: FormData) {
   const name = str(form, 'name');
   const category = str(form, 'category');
@@ -230,7 +268,9 @@ function readJob(form: FormData) {
     return { error: 'Enter the price as a number, like 79.99, or leave it blank.' } as const;
   }
   const priceIsFrom = price != null && form.get('price_is_from') !== null;
-  return { name, category, duration, price, priceIsFrom, active: form.get('active') !== null };
+  const mode = str(form, 'booking_mode') || 'timed';
+  if (!['timed', 'dropoff', 'both'].includes(mode)) return { error: 'Pick how drivers book this job.' } as const;
+  return { name, category, duration, price, priceIsFrom, mode, active: form.get('active') !== null };
 }
 
 export async function createJob(form: FormData): Promise<ActionResult> {
@@ -240,9 +280,9 @@ export async function createJob(form: FormData): Promise<ActionResult> {
   try {
     await withRole('app_authenticated', user.id, (db) =>
       db.query(
-        `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from)
-         values ($1, $2, $3, $4, $5, $6)`,
-        [shop.id, job.name, job.category, job.duration, job.price, job.priceIsFrom],
+        `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from, booking_mode)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [shop.id, job.name, job.category, job.duration, job.price, job.priceIsFrom, job.mode],
       ),
     );
   } catch (err) {
@@ -260,9 +300,9 @@ export async function updateJob(jobId: string, form: FormData): Promise<ActionRe
     const r = await withRole('app_authenticated', user.id, (db) =>
       db.query(
         `update public.jobs set name = $2, category = $3, duration_minutes = $4, active = $5,
-                                price_cents = $6, price_is_from = $7
+                                price_cents = $6, price_is_from = $7, booking_mode = $8
           where id = $1`,
-        [jobId, job.name, job.category, job.duration, job.active, job.price, job.priceIsFrom],
+        [jobId, job.name, job.category, job.duration, job.active, job.price, job.priceIsFrom, job.mode],
       ),
     );
     if (!r.rowCount) return { error: 'Job not found.' };
