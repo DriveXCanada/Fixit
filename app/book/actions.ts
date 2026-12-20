@@ -6,6 +6,7 @@ import { config } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { normalizeEmail, normalizePhone, str } from '@/lib/format';
 import { notifyRequestCreated } from '@/lib/notify';
+import { TERMS_VERSION } from '@/lib/terms';
 import { isYmd } from '@/lib/time';
 import type { PoolClient } from 'pg';
 
@@ -46,7 +47,11 @@ async function submit(d: Details, create: (db: PoolClient) => Promise<{ booking_
         [d.phone],
       );
       if (recent.rows[0].n >= 3) throw Object.assign(new Error('too many'), { tooMany: true });
-      return create(db);
+      const made = await create(db);
+      // Pressing "Send request" next to the terms notice is the driver's agreement.
+      await db.query('update public.bookings set terms_version = $2, terms_accepted_at = now() where id = $1',
+        [made.booking_id, TERMS_VERSION]);
+      return made;
     });
   } catch (err) {
     const e = err as { tooMany?: boolean; code?: string; message?: string };

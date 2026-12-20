@@ -54,6 +54,22 @@ Shops. The database refuses to activate a shop that hasn't approved the agreemen
 signed up earlier see an approval box on their Overview. Change `AGREEMENT_VERSION` whenever the
 wording changes. Have a lawyer review the wording before launch.
 
+## Terms of Service (drivers and shops)
+
+`/terms` holds both sets of terms (text in `lib/terms.ts`, version `TERMS_VERSION`). They say
+Squeeze-In is scheduling software only and is not liable for bookings, the work or vehicles, and
+that photos of vehicles (and, for shops, their premises and logo) may be used for marketing, with
+licence plates and people blurred.
+
+Next to each submit button is a notice ("By pressing … you agree…") and a **Read the terms**
+button that opens them in place. Reading is optional; pressing the button is agreement:
+- drivers: **Send request** (timed or drop-off), stored as `bookings.terms_version` / `terms_accepted_at`;
+- shops: sign-up, approving the service agreement in the portal, and **Accept** on a request,
+  stored as `shops.terms_version` / `terms_accepted_at` / `terms_accepted_by` (via `accept_shop_terms`).
+
+Change `TERMS_VERSION` whenever the wording changes; shops then record the new version the next
+time they accept a booking, and each new booking records the version the driver saw.
+
 ## Job prices
 
 Shops can add an optional pre-tax price to each job (`jobs.price_cents`), as a set price or a

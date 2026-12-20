@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { AgreementText } from '@/components/agreement-text';
+import { TermsNotice } from '@/components/terms';
 import { ShopRatingBadge } from '@/components/shop-rating';
 import { ratingsFor } from '@/lib/public-data';
 import { withRole } from '@/lib/db';
@@ -47,7 +48,9 @@ export default async function OverviewPage() {
           </p>
           <AgreementText boxed />
           {shop.role === 'owner' ? (
-            <ActionForm action={acceptAgreement} submitLabel="I approve the service agreement" pendingLabel="Saving…" />
+            <ActionForm action={acceptAgreement} submitLabel="I approve the service agreement" pendingLabel="Saving…">
+              <TermsNotice who="shop" action="I approve the service agreement" />
+            </ActionForm>
           ) : (
             <p className="text-sm font-medium">Ask the shop owner to log in and approve it.</p>
           )}

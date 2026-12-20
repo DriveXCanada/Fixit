@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
 import { AgreementText } from '@/components/agreement-text';
+import { TermsNotice } from '@/components/terms';
 import { getCurrentUser, MIN_PASSWORD_LENGTH } from '@/lib/auth';
 import { signUp } from '../actions';
 
@@ -53,6 +54,7 @@ export default async function SignUpPage() {
             </span>
           </label>
         </fieldset>
+        <TermsNotice who="shop" action="Approve agreement & submit for review" />
       </ActionForm>
       <p className="mt-6 text-sm text-slate-600">
         Already listed? <Link className="font-semibold underline" href="/shop/login">Log in</Link>

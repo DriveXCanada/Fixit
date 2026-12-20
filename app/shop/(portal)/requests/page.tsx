@@ -1,5 +1,6 @@
 import { ActionForm } from '@/components/action-form';
 import { AutoRefresh, Countdown } from '@/components/live';
+import { TermsNotice } from '@/components/terms';
 import { inbox, vehicleText } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
@@ -23,6 +24,11 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
           once you accept. This page updates on its own.
         </p>
       </div>
+      {rows.length > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+          <TermsNotice who="shop" action="Accept" />
+        </div>
+      )}
       {declined && (
         <p role="status" className="rounded-lg bg-slate-100 px-4 py-3 text-slate-800">
           Declined. The driver has been texted to pick another time.

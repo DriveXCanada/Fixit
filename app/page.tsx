@@ -68,6 +68,8 @@ export default function Home() {
       </main>
 
       <footer className="bg-ink pb-8 text-center text-xs text-steel">
+        <Link href="/terms" className="hover:text-white">Terms of Service</Link>
+        <span aria-hidden className="mx-2">·</span>
         <Link href="/agreement" className="hover:text-white">Shop service agreement</Link>
       </footer>
     </div>

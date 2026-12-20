@@ -25,6 +25,7 @@ import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
 import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
+import { TERMS_VERSION } from '@/lib/terms';
 import { parsePrice } from '@/lib/time';
 
 // ---------------------------------------------------------------------------
@@ -111,11 +112,12 @@ export async function signUp(form: FormData): Promise<ActionResult> {
       await db.query(
         `insert into public.shops (owner_user_id, slug, name, address_line, city, postal_code, phone,
                                    hours, makes_serviced, billing_email, notify_sms_phone, lat, lng,
-                                   agreement_version, agreement_accepted_at, agreement_accepted_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1)`,
+                                   agreement_version, agreement_accepted_at, agreement_accepted_by,
+                                   terms_version, terms_accepted_at, terms_accepted_by)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1, $15, now(), $1)`,
         [id, slug, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
-         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, AGREEMENT_VERSION],
+         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, AGREEMENT_VERSION, TERMS_VERSION],
       );
       return id;
     });
@@ -135,8 +137,10 @@ export async function acceptAgreement(): Promise<ActionResult> {
   const { user, shop } = await getPortalContext();
   if (!shop) return { error: 'No shop found.' };
   try {
-    await withRole('app_authenticated', user.id, (db) =>
-      db.query('select public.accept_shop_agreement($1, $2)', [shop.id, AGREEMENT_VERSION]));
+    await withRole('app_authenticated', user.id, async (db) => {
+      await db.query('select public.accept_shop_agreement($1, $2)', [shop.id, AGREEMENT_VERSION]);
+      await db.query('select public.accept_shop_terms($1, $2)', [shop.id, TERMS_VERSION]);
+    });
   } catch (err) {
     if ((err as { code?: string }).code === '42501') return { error: 'Only the shop owner can approve the agreement.' };
     return { error: dbErrorMessage(err) };
@@ -394,9 +398,13 @@ function bookingError(err: unknown): string {
 }
 
 export async function acceptRequest(bookingId: string): Promise<ActionResult> {
-  const { user } = await portal();
+  const { user, shop } = await portal();
   try {
-    await withRole('app_authenticated', user.id, (db) => db.query('select public.accept_booking($1)', [bookingId]));
+    await withRole('app_authenticated', user.id, async (db) => {
+      await db.query('select public.accept_booking($1)', [bookingId]);
+      // Pressing Accept next to the terms notice is the shop's agreement (no-op if already on this version).
+      await db.query('select public.accept_shop_terms($1, $2)', [shop.id, TERMS_VERSION]);
+    });
   } catch (err) {
     revalidatePath('/shop', 'layout');
     return { error: bookingError(err) };

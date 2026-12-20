@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { SiteHeader } from '@/components/site-header';
+import { TermsNotice } from '@/components/terms';
 import { config } from '@/lib/config';
 import { dropoffSpots, jobWithShop } from '@/lib/public-data';
 import { dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
@@ -94,6 +95,7 @@ export default async function BookPage({ searchParams }: {
               <p className="text-xs text-slate-500">
                 The shop has {config.requestExpiryMinutes()} minutes to accept, or the request expires and we text you.
               </p>
+              <TermsNotice who="driver" action="Send request" />
             </ActionForm>
           </>
         )}
