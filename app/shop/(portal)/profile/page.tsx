@@ -3,7 +3,7 @@ import { ProfileFields } from '@/components/profile-fields';
 import { appUrl } from '@/lib/config';
 import { getPortalContext } from '@/lib/shop';
 import { dropoffText, WEEKDAYS, weekdaysText } from '@/lib/time';
-import { updateDropoff, updateProfile } from '../../actions';
+import { resetCalendarLink, updateDropoff, updateProfile } from '../../actions';
 
 export const metadata = { title: 'Profile · Squeeze-In' };
 
@@ -74,6 +74,40 @@ export default async function ProfilePage() {
             </fieldset>
           </ActionForm>
         )}
+      </section>
+
+      <section id="calendar" className="card space-y-3">
+        <h2 className="font-display text-xl uppercase tracking-wide">Bookings in your calendar</h2>
+        <p className="text-sm text-slate-600">
+          Add this private link to Google Calendar, Outlook or your phone&apos;s calendar, and every booking you accept
+          shows up there automatically (calendars refresh every few hours). Keep it private: it shows drivers&apos; names and phones.
+        </p>
+        <label className="block">
+          <span className="label">Your calendar link</span>
+          <input readOnly className="input font-mono text-xs" value={`${appUrl()}/api/calendar/${shop.calendar_token}.ics`} />
+        </label>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+          <li><strong>Google Calendar</strong> (on a computer): Other calendars → + → From URL → paste the link.</li>
+          <li><strong>iPhone</strong>: Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar.</li>
+          <li><strong>Outlook</strong>: Add calendar → Subscribe from web.</li>
+        </ul>
+        {isOwner && (
+          <ActionForm action={resetCalendarLink} submitLabel="Make a new link (stops the old one)" pendingLabel="Resetting…" variant="secondary" />
+        )}
+      </section>
+
+      <section id="google" className="card space-y-3">
+        <h2 className="font-display text-xl uppercase tracking-wide">Get booked from Google</h2>
+        <p className="text-sm text-slate-600">
+          Most drivers find shops on Google. Put your Squeeze-In link on your Google Business Profile so they can book from there:
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+          <li>Search Google for your shop name while signed in to the Google account that manages it, or open <span className="font-medium">business.google.com</span>.</li>
+          <li>Choose <strong>Edit profile</strong> → <strong>Contact</strong> (or <strong>Bookings</strong>, if Google shows it for your shop).</li>
+          <li>Add your booking link: <span className="break-all font-mono text-xs">{appUrl()}/s/{shop.slug}</span>. You can also set it as your <strong>Appointment link</strong>.</li>
+          <li>Save. Google can take a few days to show it.</li>
+        </ol>
+        <p className="text-xs text-slate-500">Tip: also post the badge below on your website and Facebook page.</p>
       </section>
 
       <section className="card space-y-3">

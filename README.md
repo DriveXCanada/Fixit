@@ -70,6 +70,26 @@ button that opens them in place. Reading is optional; pressing the button is agr
 Change `TERMS_VERSION` whenever the wording changes; shops then record the new version the next
 time they accept a booking, and each new booking records the version the driver saw.
 
+## Driver and shop tools
+
+| Feature | Where | How it works |
+|---|---|---|
+| Reminder texts | automatic | Evening before (6–9:30pm) and ~2 hours before a timed booking, each with "Reply C to cancel" and the change/cancel link. Skipped if the shop confirmed under an hour ago. |
+| Cancel / change | driver's status link, or reply **C** | `cancel_booking_by_driver`; the shop is texted/emailed and the time reopens. A cancelled booking hides the driver's contact again. |
+| Suggest other times | Requests → "Decline or suggest another time" | Shop ticks up to 3 open times (`decline_booking_with_times`). The driver taps one on their link and it is booked as confirmed (`take_suggested_time`). |
+| Car's ready | Bookings | `mark_booking_ready` texts the driver; their link shows a green "Your car is ready". |
+| Updates with photos | Bookings → "Send the driver an update or photos" | Message, up to 6 photos (8 MB each, stored in Postgres), optional extra cost and "ask the driver to approve". The driver answers on their link; the shop gets a text/email. Photos are listed in Admin → Photos for marketing (blur plates and people first). |
+| Call me first | booking form | `bookings.call_first`; shown to the shop with the phone number once accepted. |
+| Waitlist | search with no results | Driver leaves a mobile number; checked every minute and texted once when an opening appears (`waitlist`). |
+| Free now | shop Overview | Opens 1–4 hours from the next quarter hour, today. |
+| Tire season alerts | home page; Admin → Alerts | Drivers sign up; you send the seasonal text from Admin → Alerts (at most once a week per person). STOP removes them. |
+| Calendar feed | Profile → Bookings in your calendar | Private iCalendar link (`/api/calendar/<token>.ics`) of accepted bookings for Google, Outlook or iPhone. The owner can reset the link. |
+| Running total | shop Overview | Completed visits this month × $4.99, with the 7-day payment note. |
+| Google listing | Profile → Get booked from Google | Steps to add the shop's Squeeze-In link to its Google Business Profile. |
+
+Replying **C** needs the Twilio incoming-message webhook (see Railway variables). Without Twilio,
+every text above is recorded in Admin → Messages instead of sent.
+
 ## Job prices
 
 Shops can add an optional pre-tax price to each job (`jobs.price_cents`), as a set price or a

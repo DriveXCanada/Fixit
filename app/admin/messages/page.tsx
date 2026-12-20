@@ -12,6 +12,12 @@ type Row = {
 const KIND: Record<string, string> = {
   request_received: 'Driver: request sent', shop_new_request: 'Shop: new request', confirmed: 'Driver: confirmed',
   declined: 'Driver: declined', expired: 'Driver: expired', feedback_request: 'Driver: feedback text', invoice: 'Shop: invoice (old)',
+  declined_with_times: 'Driver: declined, other times offered', shop_took_suggested: 'Shop: driver took suggested time',
+  reminder_eve: 'Driver: reminder (evening before)', reminder_soon: 'Driver: reminder (2 hours)',
+  driver_cancelled: 'Driver: cancelled', shop_driver_cancelled: 'Shop: driver cancelled', car_ready: "Driver: car's ready",
+  update: 'Driver: shop update', update_approval: 'Driver: approval request', shop_update_answered: 'Shop: driver answered',
+  waitlist_joined: 'Driver: joined waitlist', waitlist_opening: 'Driver: waitlist opening',
+  season_joined: 'Driver: joined tire alerts', season_alert: 'Driver: tire season alert', shop_signup: 'Admin: new shop',
 };
 
 export default async function AdminMessages() {

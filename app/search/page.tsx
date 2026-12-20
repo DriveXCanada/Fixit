@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { joinWaitlist } from '@/app/alerts/actions';
+import { ActionForm } from '@/components/action-form';
 import { ShopRatingBadge } from '@/components/shop-rating';
 import { SearchForm } from '@/components/search-form';
 import { SiteHeader } from '@/components/site-header';
@@ -73,6 +75,25 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 <p className="text-sm text-slate-600">
                   Shops add open time as their day changes. <Link className="underline" href={qs(addDays(date, 1))}>Try the next day</Link>.
                 </p>
+              </div>
+            )}
+            {shops.size === 0 && place && type && (
+              <div id="waitlist" className="card space-y-3 border-brand">
+                <h2 className="font-display text-xl uppercase tracking-wide">Text me if something opens up</h2>
+                <p className="text-sm text-slate-600">
+                  Shops often free up time during the day. We&apos;ll text you once if a shop near {where} opens time for
+                  {' '}{JOB_CATEGORIES[type].toLowerCase()} on {formatLongDay(`${date}T12:00:00Z`)}.
+                </p>
+                <ActionForm action={joinWaitlist.bind(null, where, date, type)} submitLabel="Join the waitlist" pendingLabel="Adding…">
+                  <label className="block">
+                    <span className="label">Mobile number</span>
+                    <input className="input" name="phone" type="tel" inputMode="tel" autoComplete="tel" required />
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="consent" className="mt-1 h-4 w-4" required />
+                    <span>Text me about openings for this day. Reply STOP to opt out.</span>
+                  </label>
+                </ActionForm>
               </div>
             )}
             {shops.size > 1 && (

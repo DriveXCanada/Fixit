@@ -23,10 +23,10 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined } from '@/lib/notify';
+import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyReady, notifyShopUpdate } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 import { TERMS_VERSION } from '@/lib/terms';
-import { parsePrice } from '@/lib/time';
+import { clock, parsePrice } from '@/lib/time';
 
 // ---------------------------------------------------------------------------
 // Profile fields shared by sign-up and the profile page
@@ -414,17 +414,117 @@ export async function acceptRequest(bookingId: string): Promise<ActionResult> {
   redirect(`/shop/bookings?accepted=${bookingId}`);
 }
 
-export async function declineRequest(bookingId: string): Promise<ActionResult> {
+export async function declineRequest(bookingId: string, form?: FormData): Promise<ActionResult> {
   const { user } = await portal();
+  const times = [...new Set((form?.getAll('alt') ?? []).map(String))]
+    .map((v) => new Date(v)).filter((d) => !Number.isNaN(d.getTime()) && d > new Date())
+    .sort((x, y) => x.getTime() - y.getTime());
+  if (times.length > 3) return { error: 'Pick up to 3 other times.' };
   try {
-    await withRole('app_authenticated', user.id, (db) => db.query('select public.decline_booking($1)', [bookingId]));
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query('select public.decline_booking_with_times($1, $2::timestamptz[])', [bookingId, times]));
   } catch (err) {
     revalidatePath('/shop', 'layout');
     return { error: bookingError(err) };
   }
-  await notifyDeclined(bookingId);
+  await notifyDeclined(bookingId, times);
   revalidatePath('/shop', 'layout');
-  redirect('/shop/requests?declined=1');
+  redirect(`/shop/requests?declined=${times.length ? 'suggested' : '1'}`);
+}
+
+export async function markReady(bookingId: string): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.mark_booking_ready($1)', [bookingId]));
+  } catch (err) {
+    const e = err as { code?: string; message?: string };
+    if (e.code === 'P0001') {
+      return { error: e.message?.includes('already') ? 'Already marked ready.' : "You can mark it ready once the appointment has started." };
+    }
+    return { error: bookingError(err) };
+  }
+  await notifyReady(bookingId);
+  revalidatePath('/shop', 'layout');
+  return { message: 'The driver has been texted that their car is ready.' };
+}
+
+const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
+export async function sendUpdate(bookingId: string, form: FormData): Promise<ActionResult> {
+  const { user } = await portal();
+  const message = str(form, 'message').slice(0, 1000);
+  if (message.length < 2) return { error: 'Write a short note for the driver.' };
+  const needsApproval = form.get('needs_approval') !== null;
+  const price = parsePrice(str(form, 'price'));
+  if (Number.isNaN(price) || (price != null && price > 10_000_000)) return { error: 'Enter the extra cost as a number, like 120, or leave it blank.' };
+  const files = form.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length > 6) return { error: 'Add up to 6 photos.' };
+  for (const f of files) {
+    if (!PHOTO_TYPES.has(f.type)) return { error: `"${f.name}" isn't a JPEG, PNG or WebP photo.` };
+    if (f.size > MAX_PHOTO_BYTES) return { error: `"${f.name}" is over 8 MB. Use a smaller photo.` };
+  }
+  try {
+    await withRole('app_authenticated', user.id, async (db) => {
+      const { rows: [u] } = await db.query<{ id: string }>(
+        'select public.add_booking_update($1, $2, $3, $4) as id', [bookingId, message, price, needsApproval]);
+      for (const f of files) {
+        await db.query('select public.add_booking_photo($1, $2, $3)', [u.id, f.type, Buffer.from(await f.arrayBuffer())]);
+      }
+    });
+  } catch (err) {
+    const e = err as { code?: string };
+    if (e.code === 'P0001') return { error: 'Updates can only be sent for bookings you have accepted.' };
+    return { error: bookingError(err) };
+  }
+  await notifyShopUpdate(bookingId, message, needsApproval, files.length);
+  revalidatePath('/shop', 'layout');
+  return { message: needsApproval ? 'Sent. You\'ll get a text and email when the driver answers.' : 'Sent to the driver.' };
+}
+
+/** "Free now": open N bays from the next quarter hour for a few hours, today only. */
+export async function postFreeNow(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  const hours = Number(str(form, 'hours') || '2');
+  const bays = Number(str(form, 'bays') || '1');
+  if (![1, 2, 3, 4].includes(hours)) return { error: 'Pick 1 to 4 hours.' };
+  if (!Number.isInteger(bays) || bays < 1 || bays > 20) return { error: 'Bays must be 1 to 20.' };
+  try {
+    const r = await withRole('app_authenticated', user.id, (db) =>
+      db.query<{ start_time: string; end_time: string }>(
+        `with t as (
+           select (now() at time zone 'America/Halifax') as local_now
+         ), s as (
+           select local_now::date as d,
+                  (date_trunc('hour', local_now) + ceil(extract(minute from local_now) / 15) * interval '15 minutes')::time as st
+             from t
+         )
+         insert into public.availability_blocks (shop_id, date, start_time, end_time, bays, repeat_weekly)
+         select $1, s.d, s.st,
+                case when s.st > time '23:45' - make_interval(hours => $2) then time '23:45'
+                     else s.st + make_interval(hours => $2) end,
+                $3, false
+           from s, t
+          where t.local_now::time < time '22:30'
+         returning to_char(start_time, 'HH24:MI') as start_time, to_char(end_time, 'HH24:MI') as end_time`,
+        [shop.id, hours, bays]),
+    );
+    if (!r.rowCount) return { error: "It's too late in the day to open more time." };
+    revalidatePath('/shop', 'layout');
+    const { start_time, end_time } = r.rows[0];
+    return { message: `Done. Drivers can now book ${clock(start_time)}–${clock(end_time)} today, and anyone on the waitlist will be texted.` };
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+}
+
+export async function resetCalendarLink(): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can reset the calendar link.' };
+  await withRole('app_authenticated', user.id, (db) =>
+    db.query('update public.shops set calendar_token = gen_random_uuid() where id = $1', [shop.id]));
+  revalidatePath('/shop', 'layout');
+  return { message: 'New link made. The old one has stopped working: add the new one to your calendar.' };
 }
 
 export async function markOutcome(bookingId: string, outcome: 'completed' | 'no_show'): Promise<ActionResult> {

@@ -113,6 +113,9 @@ async function deleteDemo(db: pg.PoolClient): Promise<void> {
   await db.query(`delete from public.bookings where shop_id in (select id from public.shops where slug like 'demo-%')`);
   await db.query(`delete from public.shops where slug like 'demo-%'`);
   await db.query(`delete from public.users where email like '%.demo@example.com'`);
+  // Demo alert sign-ups use fictional 555-01xx numbers.
+  await db.query(`delete from public.waitlist where phone like '+1902555019%'`);
+  await db.query(`delete from public.season_alerts where phone like '+1902555019%'`);
 }
 
 /** Removes all demo data and stops it loading again on restart. */
@@ -254,6 +257,34 @@ export async function loadDemoData(): Promise<void> {
     await add('harbourview', 'oil', await at(d1, '14:00'), 'confirmed', { problem: 'Oil change light came on.' });
     await add('harbourview', 'diag', await at(d2, '09:00'), 'confirmed', { problem: 'Check engine light, car runs fine.' });
     await add('harbourview', 'tires', await thisMonthPast(26), 'confirmed');
+
+    // In the shop right now: asked for a call first, and the shop has asked to approve extra work.
+    const inShop = await add('harbourview', 'brakes', new Date(Math.floor((Date.now() - 50 * 60_000) / 900_000) * 900_000), 'confirmed',
+      { problem: 'Grinding noise from the front, not sure what it is.' });
+    await db.query(`update public.bookings set call_first = true, responded_at = now() - interval '1 day',
+                    feedback_sent_at = now() where id = $1`, [inShop]);
+    await db.query(
+      `insert into public.booking_updates (booking_id, shop_id, message, price_cents, needs_approval, created_at)
+       values ($1, $2, 'Front pads are down to 2mm and the rotors are scored. We recommend pads and rotors today.', 18000, true,
+               now() - interval '10 minutes')`,
+      [inShop, ids.harbourview.shop]);
+    // Declined, with two other times offered to the driver.
+    const offered = await add('harbourview', 'oil', await at(d1, '08:00'), 'declined', { problem: 'Oil change and a top-up.' });
+    await db.query(`update public.bookings set alt_times = array[$2::timestamptz, $3::timestamptz] where id = $1`,
+      [offered, await at(d1, '13:00'), await at(d2, '10:30')]);
+    // A driver who cancelled from their link.
+    const cancelled = await add('harbourview', 'tires', await at(d2, '11:00'), 'confirmed');
+    await db.query(`update public.bookings set status = 'cancelled', cancelled_at = now() - interval '2 hours',
+                    cancelled_by = 'driver' where id = $1`, [cancelled]);
+    // Alert sign-ups for the admin Alerts page.
+    for (const [i, postal] of ['B3H 1A1', 'B2Y 3K4', 'B4A 2C8'].entries()) {
+      await db.query(`insert into public.season_alerts (phone, postal_code, consent_at) values ($1, $2, now() - interval '3 days')
+                      on conflict do nothing`, [`+190255501${90 + i}`, postal]);
+    }
+    await db.query(
+      `insert into public.waitlist (phone, category, date, where_text, lat, lng, consent_at)
+       values ('+19025550193', 'inspection', $1::date, 'Dartmouth', 44.672, -63.567, now()) on conflict do nothing`,
+      [t.today]);
     await add('harbourview', 'oil', await thisMonthPast(50), 'completed', { feedback: ['Quick and friendly, thanks!', 'yes'] });
     await add('harbourview', 'tires', await thisMonthPast(75), 'completed');
     await add('harbourview', 'brakes', await at(d1, '11:00'), 'declined', { problem: 'Grinding noise.' });

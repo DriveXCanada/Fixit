@@ -12,7 +12,7 @@ import type { PoolClient } from 'pg';
 
 type Details = {
   name: string; phone: string; email: string | null; year: number | null;
-  make: string | null; model: string | null; problem: string | null;
+  make: string | null; model: string | null; problem: string | null; callFirst: boolean;
 };
 
 function readDetails(form: FormData): Details | { error: string } {
@@ -32,6 +32,7 @@ function readDetails(form: FormData): Details | { error: string } {
     make: str(form, 'vehicle_make').slice(0, 40) || null,
     model: str(form, 'vehicle_model').slice(0, 60) || null,
     problem: str(form, 'problem').slice(0, 1000) || null,
+    callFirst: form.get('call_first') !== null,
   };
 }
 
@@ -49,8 +50,9 @@ async function submit(d: Details, create: (db: PoolClient) => Promise<{ booking_
       if (recent.rows[0].n >= 3) throw Object.assign(new Error('too many'), { tooMany: true });
       const made = await create(db);
       // Pressing "Send request" next to the terms notice is the driver's agreement.
-      await db.query('update public.bookings set terms_version = $2, terms_accepted_at = now() where id = $1',
-        [made.booking_id, TERMS_VERSION]);
+      await db.query(
+        'update public.bookings set terms_version = $2, terms_accepted_at = now(), call_first = $3 where id = $1',
+        [made.booking_id, TERMS_VERSION, d.callFirst]);
       return made;
     });
   } catch (err) {

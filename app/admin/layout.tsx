@@ -8,6 +8,7 @@ export const metadata = { title: 'Admin · Squeeze-In', robots: { index: false }
 const NAV = [
   ['/admin', 'Dashboard'], ['/admin/shops', 'Shops'], ['/admin/bookings', 'Bookings'],
   ['/admin/reports', 'Monthly reports'], ['/admin/feedback', 'Feedback'], ['/admin/messages', 'Messages'],
+  ['/admin/alerts', 'Alerts'], ['/admin/photos', 'Photos'],
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

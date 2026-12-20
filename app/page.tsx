@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { BrandMark, Wordmark } from '@/components/brand';
+import { joinSeasonAlert } from '@/app/alerts/actions';
+import { ActionForm } from '@/components/action-form';
 import { SearchForm } from '@/components/search-form';
 import { ymd } from '@/lib/time';
 
@@ -51,6 +53,35 @@ export default function Home() {
               </li>
             ))}
           </ol>
+        </section>
+
+        <section className="bg-brand-tint">
+          <div className="mx-auto grid max-w-5xl gap-6 px-6 py-10 md:grid-cols-2 md:items-center">
+            <div>
+              <h2 className="font-display text-3xl uppercase text-ink">Beat the tire swap rush</h2>
+              <p className="mt-2 text-slate-700">
+                Every spring and fall, tire changeovers book up fast. Get a text the moment shops near you open swap times.
+              </p>
+            </div>
+            <div className="rounded-xl bg-white p-5 shadow-lg">
+              <ActionForm action={joinSeasonAlert} submitLabel="Text me when it opens" pendingLabel="Signing up…" resetOnSuccess>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="label">Mobile number</span>
+                    <input className="input" name="phone" type="tel" inputMode="tel" autoComplete="tel" required />
+                  </label>
+                  <label className="block">
+                    <span className="label">Postal code <span className="font-normal text-slate-500">(optional)</span></span>
+                    <input className="input" name="postal_code" autoComplete="postal-code" placeholder="B3H 1A1" />
+                  </label>
+                </div>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" name="consent" className="mt-1 h-4 w-4" required />
+                  <span>Text me about tire season openings, a few times a year. Reply STOP to opt out.</span>
+                </label>
+              </ActionForm>
+            </div>
+          </div>
         </section>
 
         <section className="border-t-4 border-brand bg-ink">

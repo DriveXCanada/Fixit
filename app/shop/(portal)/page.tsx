@@ -5,8 +5,8 @@ import { TermsNotice } from '@/components/terms';
 import { ShopRatingBadge } from '@/components/shop-rating';
 import { ratingsFor } from '@/lib/public-data';
 import { withRole } from '@/lib/db';
-import { formatLongDay } from '@/lib/time';
-import { acceptAgreement } from '../actions';
+import { formatLongDay, money } from '@/lib/time';
+import { acceptAgreement, postFreeNow } from '../actions';
 import { portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 
@@ -17,8 +17,17 @@ export default async function OverviewPage() {
   if (!shop) return null;
 
   const counts = await withRole('app_authenticated', user.id, async (db) => {
-    const { rows } = await db.query<{ jobs: number; blocks: number }>(
+    const { rows } = await db.query<{ jobs: number; blocks: number; completed: number; unmarked: number; today: number }>(
       `select
+         (select count(*)::int from public.bookings
+           where shop_id = $1 and status = 'completed'
+             and start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as completed,
+         (select count(*)::int from public.bookings
+           where shop_id = $1 and status = 'confirmed' and start_at <= now()
+             and start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as unmarked,
+         (select count(*)::int from public.bookings
+           where shop_id = $1 and status = 'confirmed'
+             and (start_at at time zone 'America/Halifax')::date = (now() at time zone 'America/Halifax')::date) as today,
          (select count(*)::int from public.jobs where shop_id = $1 and active) as jobs,
          (select count(*)::int from public.availability_blocks
            where shop_id = $1
@@ -61,6 +70,44 @@ export default async function OverviewPage() {
           {live.pending} new {live.pending === 1 ? 'request' : 'requests'} waiting for an answer →
         </Link>
       )}
+      <section className="card space-y-3 border-brand">
+        <h2 className="font-display text-xl uppercase tracking-wide">Bay free right now?</h2>
+        <p className="text-sm text-slate-600">
+          Open time for today in one tap. Drivers see it straight away, and anyone on the waitlist for this kind of job gets a text.
+        </p>
+        <ActionForm action={postFreeNow} submitLabel="Post it: we're free now" pendingLabel="Posting…">
+          <div className="flex flex-wrap gap-3">
+            <label className="block">
+              <span className="label">For</span>
+              <select className="input" name="hours" defaultValue="2">
+                <option value="1">1 hour</option><option value="2">2 hours</option>
+                <option value="3">3 hours</option><option value="4">4 hours</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="label">Bays</span>
+              <select className="input" name="bays" defaultValue="1">
+                {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          </div>
+        </ActionForm>
+      </section>
+      <section className="grid gap-3 sm:grid-cols-2">
+        <Link href="/shop/billing" className="card hover:border-slate-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">This month so far</p>
+          <p className="text-3xl font-bold">{money(counts.completed * 499)}</p>
+          <p className="text-sm text-slate-600">
+            {counts.completed} completed visit{counts.completed === 1 ? '' : 's'} × $4.99. Invoiced early next month, due 7 days after the invoice date.
+            {counts.unmarked > 0 && <span className="font-semibold text-amber-700"> {counts.unmarked} still to mark.</span>}
+          </p>
+        </Link>
+        <Link href="/shop/bookings" className="card hover:border-slate-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Today</p>
+          <p className="text-3xl font-bold">{counts.today}</p>
+          <p className="text-sm text-slate-600">confirmed booking{counts.today === 1 ? '' : 's'}. Text drivers when their car is ready from Bookings.</p>
+        </Link>
+      </section>
       <section className="card">
         <h2 className="mb-3 font-semibold">Get set up</h2>
         <ol className="space-y-2">

@@ -6,6 +6,8 @@ import { requireAdmin } from '@/lib/admin';
 import { withRole } from '@/lib/db';
 import { loadDemoData, removeDemoData } from '@/lib/demo';
 import { runScheduledJobs } from '@/lib/jobs';
+import { str } from '@/lib/format';
+import { sendSms } from '@/lib/messaging';
 
 const done = (message?: string): ActionResult => {
   revalidatePath('/admin', 'layout');
@@ -35,7 +37,7 @@ export async function runJobsNow(): Promise<ActionResult> {
   await requireAdmin();
   const r = await runScheduledJobs();
   if (!r) return { message: 'Jobs are already running. Try again in a moment.' };
-  return done(`Expired ${r.expired} request(s), sent ${r.feedbackTexts} feedback text(s).`);
+  return done(`Expired ${r.expired} request(s), sent ${r.feedbackTexts} feedback text(s), ${r.reminders} reminder(s), ${r.waitlist} waitlist text(s).`);
 }
 
 export async function resetDemo(): Promise<ActionResult> {
@@ -48,4 +50,20 @@ export async function removeDemo(): Promise<ActionResult> {
   await requireAdmin();
   await removeDemoData();
   return done('Demo data removed. It will not load again.');
+}
+
+/** Texts every active tire-season subscriber (not texted in the last 7 days). */
+export async function sendSeasonAlert(form: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const message = str(form, 'message').slice(0, 320);
+  if (message.length < 10) return { error: 'Write the text to send.' };
+  if (!/stop/i.test(message)) return { error: 'Include "Reply STOP to opt out." in the text.' };
+  const phones = await withRole('app_service', null, async (db) =>
+    (await db.query<{ phone: string }>(
+      `update public.season_alerts set last_sent_at = now()
+        where unsubscribed_at is null and (last_sent_at is null or last_sent_at < now() - interval '7 days')
+        returning phone`,
+    )).rows.map((r) => r.phone));
+  for (const p of phones) await sendSms(p, message, { kind: 'season_alert' });
+  return done(phones.length ? `Sent to ${phones.length} subscriber(s).` : 'Nobody to send to (everyone was texted in the last 7 days).');
 }

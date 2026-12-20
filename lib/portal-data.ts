@@ -23,7 +23,33 @@ export type InboxRow = {
   customer_email: string | null;
   is_dropoff: boolean;
   dropoff_until: Date | null;
+  job_id: string;
+  call_first: boolean;
+  ready_at: Date | null;
+  cancelled_by: string | null;
+  alt_times: Date[];
+  rebooked_from: string | null;
 };
+
+export type ShopUpdate = {
+  id: string; booking_id: string; message: string; price_cents: number | null; needs_approval: boolean;
+  response: 'approved' | 'declined' | null; responded_at: Date | null; created_at: Date; photo_ids: string[];
+};
+
+/** Updates the shop has sent, with photo ids, for the given bookings (read under RLS). */
+export async function updatesFor(userId: string, bookingIds: string[]): Promise<Map<string, ShopUpdate[]>> {
+  const map = new Map<string, ShopUpdate[]>();
+  if (!bookingIds.length) return map;
+  const rows = await withRole('app_authenticated', userId, async (db) =>
+    (await db.query<ShopUpdate>(
+      `select u.id, u.booking_id, u.message, u.price_cents, u.needs_approval, u.response, u.responded_at, u.created_at,
+              coalesce((select array_agg(p.id order by p.created_at) from public.booking_photos p where p.update_id = u.id), '{}') as photo_ids
+         from public.booking_updates u where u.booking_id = any($1::uuid[]) order by u.created_at`,
+      [bookingIds],
+    )).rows);
+  for (const r of rows) map.set(r.booking_id, [...(map.get(r.booking_id) ?? []), r]);
+  return map;
+}
 
 /** Reads the inbox view as the signed-in user: contact columns are NULL until accepted. */
 export async function inbox(userId: string, shopId: string, where: string, order = 'start_at'): Promise<InboxRow[]> {
@@ -31,7 +57,8 @@ export async function inbox(userId: string, shopId: string, where: string, order
     const { rows } = await db.query<InboxRow>(
       `select id, job_name, status, start_at, end_at, requested_at, expires_at, vehicle_year, vehicle_make,
               vehicle_model, problem, responded_at, completed_at, no_show_at, needs_outcome, contact_visible,
-              customer_name, customer_phone, customer_email, is_dropoff, dropoff_until
+              customer_name, customer_phone, customer_email, is_dropoff, dropoff_until,
+              job_id, call_first, ready_at, cancelled_by, alt_times, rebooked_from
          from public.shop_booking_inbox
         where shop_id = $1 and (${where})
         order by ${order}`,

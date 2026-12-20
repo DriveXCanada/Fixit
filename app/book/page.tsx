@@ -88,6 +88,10 @@ export default async function BookPage({ searchParams }: {
                 <textarea className="input" name="problem" rows={3} maxLength={1000}
                           placeholder="e.g. squealing when I brake. Please don't include your phone number here." />
               </label>
+              <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                <input type="checkbox" name="call_first" className="mt-1 h-4 w-4" />
+                <span><strong>Not sure what&apos;s wrong? Ask the shop to call me first.</strong> They&apos;ll call once they accept, to talk it through before you come in.</span>
+              </label>
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" name="sms_consent" className="mt-1 h-4 w-4" required />
                 <span>I agree to get text messages from Squeeze-In about this booking, including one feedback text after the visit. Reply STOP to opt out.</span>

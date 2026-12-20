@@ -1,6 +1,11 @@
 import 'server-only';
+import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
-import { notifyExpired, notifyFeedbackRequest } from '@/lib/notify';
+import { JOB_CATEGORIES, type JobCategory } from '@/lib/format';
+import { sendSms } from '@/lib/messaging';
+import { notifyExpired, notifyFeedbackRequest, notifyReminder } from '@/lib/notify';
+import { searchOpenings } from '@/lib/public-data';
+import { formatLongDay } from '@/lib/time';
 
 // Scheduled work. Each job is safe to run as often as you like; the app runs
 // them every minute (lib/startup.ts), and /api/cron/run can trigger them too.
@@ -32,6 +37,68 @@ export async function sendFeedbackRequests(): Promise<number> {
   return ids.length;
 }
 
+/**
+ * Reminder texts for confirmed bookings:
+ *  - "eve": the evening before (6–9:30pm Halifax time), if the appointment is 3+ hours away;
+ *  - "soon": about 2 hours before a timed appointment (not before 7am).
+ * Skipped when the shop confirmed less than an hour ago (the confirmation text is enough).
+ */
+export async function sendReminders(): Promise<number> {
+  const due = await withRole('app_service', null, async (db) => {
+    const eve = await db.query<{ id: string }>(
+      `update public.bookings b
+          set reminder_eve_sent_at = now()
+        where b.status = 'confirmed' and b.reminder_eve_sent_at is null
+          and b.start_at > now() + interval '3 hours'
+          and b.responded_at < now() - interval '1 hour'
+          and (b.start_at at time zone 'America/Halifax')::date = (now() at time zone 'America/Halifax')::date + 1
+          and (now() at time zone 'America/Halifax')::time between '18:00' and '21:30'
+        returning b.id`,
+    );
+    const soon = await db.query<{ id: string }>(
+      `update public.bookings b
+          set reminder_soon_sent_at = now()
+        where b.status = 'confirmed' and b.reminder_soon_sent_at is null and not b.is_dropoff
+          and b.start_at between now() + interval '15 minutes' and now() + interval '2 hours'
+          and b.responded_at < now() - interval '1 hour'
+          and (now() at time zone 'America/Halifax')::time >= '07:00'
+        returning b.id`,
+    );
+    return [...eve.rows.map((r) => [r.id, 'eve'] as const), ...soon.rows.map((r) => [r.id, 'soon'] as const)];
+  });
+  for (const [id, which] of due) await notifyReminder(id, which);
+  return due.length;
+}
+
+/** Waitlist: text each driver once when an opening appears for their day, job type and area. */
+export async function checkWaitlist(): Promise<number> {
+  const entries = await withRole('app_service', null, async (db) => {
+    await db.query(`delete from public.waitlist where date < (now() at time zone 'America/Halifax')::date`);
+    const { rows } = await db.query<{
+      id: string; phone: string; category: JobCategory; date: string; where_text: string; lat: number; lng: number;
+    }>(
+      `select id, phone, category, to_char(date, 'YYYY-MM-DD') as date, where_text, lat, lng
+         from public.waitlist where notified_at is null order by created_at limit 100`,
+    );
+    return rows;
+  });
+  let sent = 0;
+  for (const w of entries) {
+    const found = await searchOpenings(w.date, w.category, w.lat, w.lng, 40, 1);
+    if (!found.length) continue;
+    const claimed = await withRole('app_service', null, (db) =>
+      db.query('update public.waitlist set notified_at = now() where id = $1 and notified_at is null', [w.id]));
+    if (!claimed.rowCount) continue;
+    const link = `${appUrl()}/search?${new URLSearchParams({ where: w.where_text, date: w.date, type: w.category })}`;
+    await sendSms(w.phone,
+      `Squeeze-In: an opening just came up for ${JOB_CATEGORIES[w.category].toLowerCase()} on ` +
+        `${formatLongDay(`${w.date}T12:00:00Z`)} near ${w.where_text}. Grab it before it's gone: ${link}`,
+      { kind: 'waitlist_opening' });
+    sent++;
+  }
+  return sent;
+}
+
 let running = false;
 
 /** Runs every job once. Skips if a run is already in progress in this process. */
@@ -42,6 +109,8 @@ export async function runScheduledJobs(): Promise<Record<string, number> | null>
     return {
       expired: await expireRequests(),
       feedbackTexts: await sendFeedbackRequests(),
+      reminders: await sendReminders(),
+      waitlist: await checkWaitlist(),
     };
   } finally {
     running = false;

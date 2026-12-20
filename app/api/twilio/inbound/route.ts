@@ -3,12 +3,36 @@ import { appUrl, config } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { classifyServed } from '@/lib/feedback';
 import { normalizePhone } from '@/lib/format';
+import { notifyDriverCancelled } from '@/lib/notify';
 
 // Twilio "A message comes in" webhook: point the number's messaging webhook
 // at https://<domain>/api/twilio/inbound (HTTP POST). Replies are stored as
 // feedback on the driver's most recent booking that got a feedback text.
 
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+const xml = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const twiml = (message?: string) => new Response(
+  message ? `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${xml(message)}</Message></Response>` : EMPTY_TWIML,
+  { headers: { 'Content-Type': 'text/xml' } });
+
+/** "C": cancel the driver's next upcoming booking. Returns the reply text. */
+async function cancelNext(from: string): Promise<string> {
+  const token = await withRole('app_service', null, async (db) => {
+    const { rows } = await db.query<{ public_token: string }>(
+      `select b.public_token from public.bookings b join public.booking_contacts c on c.booking_id = b.id
+        where c.customer_phone = $1 and b.status in ('pending', 'confirmed')
+          and coalesce(b.dropoff_until, b.start_at) > now()
+        order by b.start_at limit 1`,
+      [from],
+    );
+    return rows[0]?.public_token ?? null;
+  });
+  if (!token) return "Squeeze-In: we couldn't find an upcoming booking to cancel for this number.";
+  const id = await withRole('app_service', null, async (db) =>
+    (await db.query<{ id: string }>('select public.cancel_booking_by_driver($1) as id', [token])).rows[0].id);
+  await notifyDriverCancelled(id);
+  return '';  // notifyDriverCancelled already texted the confirmation
+}
 
 function validSignature(url: string, params: URLSearchParams, signature: string | null, token: string): boolean {
   if (!signature) return false;
@@ -30,6 +54,22 @@ export async function POST(req: Request) {
 
   const from = normalizePhone(params.get('From') ?? '');
   const body = (params.get('Body') ?? '').trim().slice(0, 1600);
+  if (from && /^c$/i.test(body)) {
+    try {
+      return twiml((await cancelNext(from)) || undefined);
+    } catch (err) {
+      console.error('sms cancel failed', err);
+      return twiml('Squeeze-In: that booking can no longer be cancelled by text. Please call the shop.');
+    }
+  }
+  if (from && /^(stop|stopall|end|quit|unsubscribe|cancel)$/i.test(body)) {
+    // Twilio blocks further texts itself; also take them off our alert lists.
+    await withRole('app_service', null, async (db) => {
+      await db.query('update public.season_alerts set unsubscribed_at = now() where phone = $1 and unsubscribed_at is null', [from]);
+      await db.query('delete from public.waitlist where phone = $1', [from]);
+    });
+    return twiml();
+  }
   if (from && body && !/^(stop|start|unstop|help|cancel|end|quit|unsubscribe)$/i.test(body)) {
     await withRole('app_service', null, async (db) => {
       const { rows } = await db.query<{ id: string }>(
@@ -45,5 +85,5 @@ export async function POST(req: Request) {
       }
     });
   }
-  return new Response(EMPTY_TWIML, { headers: { 'Content-Type': 'text/xml' } });
+  return twiml();
 }

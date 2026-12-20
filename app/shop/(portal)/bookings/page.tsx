@@ -1,6 +1,7 @@
 import { ActionForm } from '@/components/action-form';
+import { BookingTools } from '@/components/booking-tools';
 import { formatPhone } from '@/lib/format';
-import { inbox, vehicleText, type InboxRow } from '@/lib/portal-data';
+import { inbox, updatesFor, vehicleText, type InboxRow } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
 import { markOutcome } from '../../actions';
@@ -11,6 +12,19 @@ const STATUS: Record<string, string> = {
   completed: 'Completed', no_show: 'No-show', declined: 'Declined', expired: 'Expired',
   cancelled: 'Cancelled', confirmed: 'Confirmed', pending: 'Pending',
 };
+
+function Flags({ r }: { r: InboxRow }) {
+  return (
+    <>
+      {r.call_first && r.contact_visible && (
+        <p className="rounded-md bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900">
+          📞 Driver asked for a call before the visit: <a className="underline" href={`tel:${r.customer_phone}`}>{formatPhone(r.customer_phone)}</a>
+        </p>
+      )}
+      {r.rebooked_from && <p className="text-xs font-semibold uppercase tracking-wide text-brand-dark">Booked from a time you suggested</p>}
+    </>
+  );
+}
 
 function Contact({ r }: { r: InboxRow }) {
   if (!r.contact_visible) return <p className="text-sm text-slate-500">Driver details hidden</p>;
@@ -35,6 +49,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       "status in ('completed','no_show','declined','expired','cancelled') and start_at > now() - interval '60 days'",
       'start_at desc'),
   ]);
+  const updates = await updatesFor(user.id, [...needs, ...upcoming].map((r) => r.id));
 
   return (
     <div className="space-y-8">
@@ -47,14 +62,20 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
 
       {needs.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-semibold">Did these happen?</h2>
-          <p className="text-sm text-slate-600">Completed bookings are billed $4.99. No-shows are not billed.</p>
+          <h2 className="font-semibold">In the shop now, or to mark</h2>
+          <p className="text-sm text-slate-600">
+            Text the driver when their car is ready, send updates or photos, then mark each one. Completed bookings are
+            billed $4.99. No-shows are not billed.
+          </p>
           {needs.map((r) => (
             <article key={r.id} className="card space-y-2 border-blue-200">
               <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.job_name} · {bookingWhenShort(r)}</p>
-              <p className="text-sm text-slate-600">{vehicleText(r)}</p>
+              <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
               <Contact r={r} />
-              <div className="flex flex-wrap gap-2">
+              <Flags r={r} />
+              <BookingTools r={r} updates={updates.get(r.id) ?? []} />
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+                <span className="text-sm font-semibold">Did it happen?</span>
                 <ActionForm action={markOutcome.bind(null, r.id, 'completed')} submitLabel="Completed" className="space-y-2" />
                 <ActionForm action={markOutcome.bind(null, r.id, 'no_show')} submitLabel="No-show"
                             variant="secondary" className="space-y-2" />
@@ -72,6 +93,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
             <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.is_dropoff ? bookingWhenShort(r) : `${formatDateTime(r.start_at)}–${formatTime(r.end_at)}`} · {r.job_name}</p>
             <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
             <Contact r={r} />
+            <Flags r={r} />
+            <BookingTools r={r} updates={updates.get(r.id) ?? []} />
           </article>
         ))}
       </section>
@@ -86,7 +109,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                 r.status === 'completed' ? 'bg-green-100 text-green-800'
                 : r.status === 'no_show' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>
-                {STATUS[r.status] ?? r.status}
+                {r.status === 'cancelled' && r.cancelled_by === 'driver' ? 'Cancelled by driver' : STATUS[r.status] ?? r.status}
               </span>
             </li>
           ))}

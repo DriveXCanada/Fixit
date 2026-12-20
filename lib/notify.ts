@@ -2,7 +2,7 @@ import 'server-only';
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { sendEmail, sendSms } from '@/lib/messaging';
-import { bookingWhenShort, formatTime } from '@/lib/time';
+import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
 
 // Texts and emails for each step of a booking. Runs as app_service: it reads
 // the driver's contact to text them, but nothing here sends a driver's
@@ -130,15 +130,87 @@ export async function notifyConfirmed(bookingId: string): Promise<void> {
   }
 }
 
-export async function notifyDeclined(bookingId: string): Promise<void> {
+export async function notifyDeclined(bookingId: string, suggested: Date[] = []): Promise<void> {
   const b = await load(bookingId);
   if (!b) return;
+  const offer = suggested.length
+    ? ` They can do ${suggested.map((t) => formatDateTime(t)).join(' or ')}. Tap to take one: ${statusUrl(b)}`
+    : ` Find another time: ${statusUrl(b)}`;
   await sendSms(
     b.customer_phone,
-    `Squeeze-In: ${b.shop_name} can't take your ${bookingWhenShort(b)} request. ` +
-      `Find another time: ${statusUrl(b)}`,
-    { bookingId: b.id, logOnly: isDemo(b), kind: 'declined' },
+    `Squeeze-In: ${b.shop_name} can't take your ${bookingWhenShort(b)} request.${offer}`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: suggested.length ? 'declined_with_times' : 'declined' },
   );
+}
+
+/** Driver took a time the shop suggested: confirm to the driver, tell the shop. */
+export async function notifyTookSuggestedTime(newBookingId: string): Promise<void> {
+  await notifyConfirmed(newBookingId);
+  const b = await load(newBookingId);
+  if (!b) return;
+  const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'shop_took_suggested' };
+  const text = `Squeeze-In: the driver took your suggested time. ${b.job_name}, ${b.vehicle || 'vehicle not given'}, ` +
+    `${bookingWhenShort(b)}. It's confirmed: ${appUrl()}/shop/bookings`;
+  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, meta);
+  await sendEmail(b.billing_email, `Booked from your suggested time: ${b.job_name}, ${bookingWhenShort(b)}`,
+    `${text}\n\nDriver: ${b.customer_name}, ${b.customer_phone}`, meta);
+}
+
+/** Reminder the evening before ('eve') or ~2 hours before ('soon'). */
+export async function notifyReminder(bookingId: string, which: 'eve' | 'soon'): Promise<void> {
+  const b = await load(bookingId);
+  if (!b) return;
+  const lead = which === 'eve' ? 'Reminder for tomorrow' : 'Reminder: coming up soon';
+  await sendSms(
+    b.customer_phone,
+    `Squeeze-In: ${lead}. ${b.job_name} at ${b.shop_name}, ${b.shop_address}, ${bookingWhenShort(b)}. ` +
+      `Can't make it? Reply C to cancel, or change it: ${statusUrl(b)}`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: `reminder_${which}` },
+  );
+}
+
+/** Driver cancelled: tell the driver it's done, and the shop that the time is open again. */
+export async function notifyDriverCancelled(bookingId: string): Promise<void> {
+  const b = await load(bookingId);
+  if (!b) return;
+  const meta = { bookingId: b.id, logOnly: isDemo(b) };
+  await sendSms(b.customer_phone,
+    `Squeeze-In: your ${b.job_name} at ${b.shop_name}, ${bookingWhenShort(b)}, is cancelled. ` +
+      `Book another time any time: ${appUrl()}/s/${b.shop_slug}`,
+    { ...meta, kind: 'driver_cancelled' });
+  const text = `Squeeze-In: a driver cancelled. ${b.job_name}, ${b.vehicle || 'vehicle not given'}, ${bookingWhenShort(b)}. ` +
+    `That time is open for booking again.`;
+  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, { ...meta, kind: 'shop_driver_cancelled' });
+  await sendEmail(b.billing_email, `Cancelled by the driver: ${b.job_name}, ${bookingWhenShort(b)}`, text,
+    { ...meta, kind: 'shop_driver_cancelled' });
+}
+
+export async function notifyReady(bookingId: string): Promise<void> {
+  const b = await load(bookingId);
+  if (!b) return;
+  await sendSms(b.customer_phone,
+    `Squeeze-In: your car is ready for pickup at ${b.shop_name}, ${b.shop_address}. Shop phone ${b.shop_phone}.`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: 'car_ready' });
+}
+
+export async function notifyShopUpdate(bookingId: string, message: string, needsApproval: boolean, photos: number): Promise<void> {
+  const b = await load(bookingId);
+  if (!b) return;
+  const pics = photos ? ` (${photos} photo${photos === 1 ? '' : 's'})` : '';
+  const ask = needsApproval ? ' They need your OK before going ahead:' : ' See it here:';
+  await sendSms(b.customer_phone,
+    `Squeeze-In: update from ${b.shop_name} about your ${b.vehicle || 'car'}${pics}: "${message.slice(0, 160)}"${ask} ${statusUrl(b)}`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: needsApproval ? 'update_approval' : 'update' });
+}
+
+export async function notifyUpdateAnswered(bookingId: string, response: 'approved' | 'declined'): Promise<void> {
+  const b = await load(bookingId);
+  if (!b) return;
+  const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'shop_update_answered' };
+  const text = `Squeeze-In: ${b.customer_name} ${response === 'approved' ? 'APPROVED' : 'said NO to'} the work you asked about ` +
+    `on the ${b.vehicle || 'car'} (${b.job_name}). ${appUrl()}/shop/bookings`;
+  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, meta);
+  await sendEmail(b.billing_email, `Driver ${response === 'approved' ? 'approved' : 'declined'} your update: ${b.vehicle || b.job_name}`, text, meta);
 }
 
 export async function notifyExpired(bookingId: string): Promise<void> {
