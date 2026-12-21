@@ -18,6 +18,7 @@ const KIND: Record<string, string> = {
   update: 'Driver: shop update', update_approval: 'Driver: approval request', shop_update_answered: 'Shop: driver answered',
   waitlist_joined: 'Driver: joined waitlist', waitlist_opening: 'Driver: waitlist opening',
   season_joined: 'Driver: joined tire alerts', season_alert: 'Driver: tire season alert', shop_signup: 'Admin: new shop',
+  shop_driver_text: 'Shop: driver texted', auto_reply: 'Driver: automatic reply', admin_reply: 'Driver: your reply',
 };
 
 export default async function AdminMessages() {
@@ -34,7 +35,7 @@ export default async function AdminMessages() {
     <div className="space-y-4">
       <h1 className="text-3xl">Messages</h1>
       <p className="text-sm text-slate-600">
-        Every text and email the app sends. {!config.twilio() || !config.resend()
+        Every text and email the app sends. Texts people send to the Squeeze-In number are in the Inbox. {!config.twilio() || !config.resend()
           ? 'Texts and emails without a connected provider (and all demo messages) are logged here instead of sent.'
           : 'Demo messages are logged here and never sent.'}
       </p>

@@ -6,7 +6,8 @@ import { requireAdmin } from '@/lib/admin';
 import { withRole } from '@/lib/db';
 import { loadDemoData, removeDemoData } from '@/lib/demo';
 import { runScheduledJobs } from '@/lib/jobs';
-import { str } from '@/lib/format';
+import { normalizePhone, str } from '@/lib/format';
+import { sendAdminReply } from '@/lib/notify';
 import { sendSms } from '@/lib/messaging';
 
 const done = (message?: string): ActionResult => {
@@ -66,4 +67,23 @@ export async function sendSeasonAlert(form: FormData): Promise<ActionResult> {
     )).rows.map((r) => r.phone));
   for (const p of phones) await sendSms(p, message, { kind: 'season_alert' });
   return done(phones.length ? `Sent to ${phones.length} subscriber(s).` : 'Nobody to send to (everyone was texted in the last 7 days).');
+}
+
+export async function replyToText(phone: string, bookingId: string | null, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const to = normalizePhone(phone);
+  const message = str(form, 'message').slice(0, 600);
+  if (!to) return { error: 'That phone number is not valid.' };
+  if (message.length < 2) return { error: 'Write a message.' };
+  await sendAdminReply(to, message, bookingId);
+  await withRole('app_authenticated', admin.id, (db) =>
+    db.query('update public.inbound_messages set read_at = now() where from_phone = $1 and read_at is null', [to]));
+  return done('Sent.');
+}
+
+export async function markTextsRead(phone: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  await withRole('app_authenticated', admin.id, (db) =>
+    db.query('update public.inbound_messages set read_at = now() where from_phone = $1 and read_at is null', [phone]));
+  return done('Marked as read.');
 }

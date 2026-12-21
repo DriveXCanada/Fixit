@@ -1,7 +1,7 @@
 import { ActionForm } from '@/components/action-form';
 import { BookingTools } from '@/components/booking-tools';
 import { formatPhone } from '@/lib/format';
-import { inbox, updatesFor, vehicleText, type InboxRow } from '@/lib/portal-data';
+import { driverTextsFor, inbox, updatesFor, vehicleText, type InboxRow } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
 import { markOutcome } from '../../actions';
@@ -49,7 +49,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       "status in ('completed','no_show','declined','expired','cancelled') and start_at > now() - interval '60 days'",
       'start_at desc'),
   ]);
-  const updates = await updatesFor(user.id, [...needs, ...upcoming].map((r) => r.id));
+  const activeIds = [...needs, ...upcoming].map((r) => r.id);
+  const [updates, texts] = await Promise.all([updatesFor(user.id, activeIds), driverTextsFor(user.id, activeIds)]);
 
   return (
     <div className="space-y-8">
@@ -73,7 +74,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
               <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
               <Contact r={r} />
               <Flags r={r} />
-              <BookingTools r={r} updates={updates.get(r.id) ?? []} />
+              <BookingTools r={r} updates={updates.get(r.id) ?? []} texts={texts.get(r.id) ?? []} />
               <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
                 <span className="text-sm font-semibold">Did it happen?</span>
                 <ActionForm action={markOutcome.bind(null, r.id, 'completed')} submitLabel="Completed" className="space-y-2" />
@@ -94,7 +95,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
             <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
             <Contact r={r} />
             <Flags r={r} />
-            <BookingTools r={r} updates={updates.get(r.id) ?? []} />
+            <BookingTools r={r} updates={updates.get(r.id) ?? []} texts={texts.get(r.id) ?? []} />
           </article>
         ))}
       </section>

@@ -82,3 +82,30 @@ export async function portalCounts(userId: string, shopId: string) {
 
 export const vehicleText = (r: Pick<InboxRow, 'vehicle_year' | 'vehicle_make' | 'vehicle_model'>) =>
   [r.vehicle_year, r.vehicle_make, r.vehicle_model].filter(Boolean).join(' ') || 'Vehicle not given';
+
+export type DriverText = { id: string; booking_id: string; body: string; created_at: Date };
+
+/** Texts drivers sent to the Squeeze-In number about these bookings. RLS returns them only once accepted. */
+export async function driverTextsFor(userId: string, bookingIds: string[]): Promise<Map<string, DriverText[]>> {
+  const map = new Map<string, DriverText[]>();
+  if (!bookingIds.length) return map;
+  const rows = await withRole('app_authenticated', userId, async (db) =>
+    (await db.query<DriverText>(
+      `select id, booking_id, body, created_at from public.inbound_messages
+        where booking_id = any($1::uuid[]) and kind = 'question' order by created_at`,
+      [bookingIds],
+    )).rows);
+  for (const r of rows) map.set(r.booking_id, [...(map.get(r.booking_id) ?? []), r]);
+  return map;
+}
+
+/** For requests not yet accepted: how many texts are waiting, without their content. */
+export async function heldTextCounts(userId: string, bookingIds: string[]): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (!bookingIds.length) return map;
+  const rows = await withRole('app_authenticated', userId, async (db) =>
+    (await db.query<{ id: string; n: number }>(
+      'select id, public.driver_text_count(id) as n from unnest($1::uuid[]) as id', [bookingIds])).rows);
+  for (const r of rows) if (r.n > 0) map.set(r.id, r.n);
+  return map;
+}

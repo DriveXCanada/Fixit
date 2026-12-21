@@ -1,13 +1,29 @@
 import { ActionForm } from '@/components/action-form';
-import type { InboxRow, ShopUpdate } from '@/lib/portal-data';
-import { formatTime, money } from '@/lib/time';
+import type { DriverText, InboxRow, ShopUpdate } from '@/lib/portal-data';
+import { formatDateTime, formatTime, money } from '@/lib/time';
 import { markReady, sendUpdate } from '@/app/shop/actions';
 
 /** Shop tools on an accepted booking: "car's ready", and updates with photos / approval. */
-export function BookingTools({ r, updates }: { r: InboxRow; updates: ShopUpdate[] }) {
+export function BookingTools({ r, updates, texts = [] }: { r: InboxRow; updates: ShopUpdate[]; texts?: DriverText[] }) {
   const started = new Date(r.start_at) <= new Date();
   return (
     <div className="space-y-3 border-t border-slate-200 pt-3">
+      {texts.length > 0 && (
+        <div className="space-y-2 rounded-md border border-brand/40 bg-brand-tint px-3 py-2 text-sm">
+          <p className="font-semibold">💬 The driver texted Squeeze-In about this booking</p>
+          <ul className="space-y-1">
+            {texts.map((t) => (
+              <li key={t.id}><span className="text-slate-500">{formatDateTime(t.created_at)}:</span> &ldquo;{t.body}&rdquo;</li>
+            ))}
+          </ul>
+          {r.customer_phone && (
+            <p className="text-slate-600">
+              Reply from your phone: <a className="font-semibold underline" href={`sms:${r.customer_phone}`}>text</a> or{' '}
+              <a className="font-semibold underline" href={`tel:${r.customer_phone}`}>call</a> the driver.
+            </p>
+          )}
+        </div>
+      )}
       {updates.length > 0 && (
         <ul className="space-y-2">
           {updates.map((u) => (

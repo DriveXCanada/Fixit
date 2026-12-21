@@ -1,6 +1,7 @@
 import 'server-only';
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
+import { formatPhone } from '@/lib/format';
 import { sendEmail, sendSms } from '@/lib/messaging';
 import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
 
@@ -250,4 +251,48 @@ export async function notifyAdminOfSignup(shopName: string, ownerEmail: string, 
   } catch (err) {
     console.error('admin sign-up email failed', err);
   }
+}
+
+const CONTACT_VISIBLE = ['confirmed', 'completed', 'no_show'];
+
+/**
+ * A driver texted the Squeeze-In number about this booking. The shop gets the
+ * text only once the booking is accepted (the driver's number is already
+ * visible to them then); before that it waits in the admin inbox and shows on
+ * the booking after acceptance.
+ */
+export async function notifyShopOfDriverText(bookingId: string, body: string): Promise<boolean> {
+  const b = await load(bookingId);
+  if (!b || !CONTACT_VISIBLE.includes(b.status)) return false;
+  const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'shop_driver_text' };
+  const text = `Squeeze-In: the driver for ${b.job_name}, ${b.vehicle || 'vehicle not given'}, ${bookingWhenShort(b)} texted: ` +
+    `"${body.slice(0, 400)}" Reply to ${b.customer_name} at ${formatPhone(b.customer_phone)}.`;
+  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, meta);
+  await sendEmail(b.billing_email, `Text from your driver: ${b.job_name}, ${bookingWhenShort(b)}`, text, meta);
+  return true;
+}
+
+/** Automatic answer to a driver's text. With a booking it names the shop; without one it explains the number. */
+export async function autoReplyToText(to: string, bookingId: string | null): Promise<void> {
+  const b = bookingId ? await load(bookingId) : null;
+  if (!b) {
+    await sendSms(to,
+      "Squeeze-In: thanks for your text! This number sends booking texts and isn't watched all the time. " +
+        `For a booking, tap the link in your booking text or call the shop. Book a time: ${appUrl()} Reply C to cancel a booking.`,
+      { kind: 'auto_reply' });
+    return;
+  }
+  const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'auto_reply' };
+  const urgent = `For anything urgent, call ${b.shop_name} at ${formatPhone(b.shop_phone)}.`;
+  const body = CONTACT_VISIBLE.includes(b.status)
+    ? `Squeeze-In: thanks, we've passed your message to ${b.shop_name}. ${urgent}`
+    : `Squeeze-In: thanks. ${b.shop_name} hasn't confirmed your booking yet; they'll see your message once they do. ` +
+      `${urgent} Reply C to cancel.`;
+  await sendSms(to, body, meta);
+}
+
+/** The admin answering a driver's text from the inbox. */
+export async function sendAdminReply(to: string, message: string, bookingId: string | null): Promise<void> {
+  const b = bookingId ? await load(bookingId) : null;
+  await sendSms(to, `Squeeze-In: ${message}`, { kind: 'admin_reply', bookingId: b?.id ?? null, logOnly: b ? isDemo(b) : false });
 }

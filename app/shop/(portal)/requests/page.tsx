@@ -1,7 +1,7 @@
 import { ActionForm } from '@/components/action-form';
 import { AutoRefresh, Countdown } from '@/components/live';
 import { TermsNotice } from '@/components/terms';
-import { inbox, vehicleText } from '@/lib/portal-data';
+import { heldTextCounts, inbox, vehicleText } from '@/lib/portal-data';
 import { startTimes } from '@/lib/public-data';
 import { getPortalContext } from '@/lib/shop';
 import { addDays, bookingWhenShort, formatDateTime, formatDay, formatTime, ymd } from '@/lib/time';
@@ -14,6 +14,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const { user, shop } = await getPortalContext();
   if (!shop) return null;
   const rows = await inbox(user.id, shop.id, "status = 'pending' and expires_at > now()", 'expires_at');
+  const held = await heldTextCounts(user.id, rows.map((r) => r.id));
   // Other open times to offer when declining: same day and the next two days.
   const options = new Map<string, Date[]>();
   for (const r of rows) {
@@ -63,6 +64,12 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
           {r.call_first && (
             <p className="rounded-md bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
               📞 The driver isn&apos;t sure what&apos;s wrong and asked you to call them after you accept.
+            </p>
+          )}
+          {held.get(r.id) && (
+            <p className="rounded-md bg-brand-tint px-3 py-2 text-sm font-medium">
+              💬 The driver sent {held.get(r.id) === 1 ? 'a text' : `${held.get(r.id)} texts`} about this booking. You&apos;ll see
+              {held.get(r.id) === 1 ? ' it' : ' them'} once you accept.
             </p>
           )}
           <div className="flex flex-wrap gap-2">

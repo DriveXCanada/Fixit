@@ -86,8 +86,9 @@ time they accept a booking, and each new booking records the version the driver 
 | Calendar feed | Profile → Bookings in your calendar | Private iCalendar link (`/api/calendar/<token>.ics`) of accepted bookings for Google, Outlook or iPhone. The owner can reset the link. |
 | Running total | shop Overview | Completed visits this month × $4.99, with the 7-day payment note. |
 | Google listing | Profile → Get booked from Google | Steps to add the shop's Squeeze-In link to its Google Business Profile. |
+| Texts to the Squeeze-In number | Admin → Inbox; shop Bookings | Every incoming text is kept (`inbound_messages`), grouped by phone number, with the sender's bookings, and you can reply from the inbox. A text from a driver with a booking is linked to it and shown to that shop on the booking, and the shop is texted/emailed, **only once the shop has accepted** (RLS: `shop_can_read_inbound`). Before that, the Requests page only says that the driver has texted (`driver_text_count`). Everyone gets one automatic reply at most every 6 hours. Answers to the "how was your service?" text become feedback. |
 
-Replying **C** needs the Twilio incoming-message webhook (see Railway variables). Without Twilio,
+Replying **C** and the inbox need the Twilio incoming-message webhook (see Railway variables). Without Twilio,
 every text above is recorded in Admin → Messages instead of sent.
 
 ## Job prices

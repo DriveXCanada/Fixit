@@ -1,4 +1,5 @@
 import 'server-only';
+import { appUrl } from '@/lib/config';
 import type pg from 'pg';
 import { withRole } from '@/lib/db';
 
@@ -115,6 +116,8 @@ async function deleteDemo(db: pg.PoolClient): Promise<void> {
   await db.query(`delete from public.users where email like '%.demo@example.com'`);
   // Demo alert sign-ups use fictional 555-01xx numbers.
   await db.query(`delete from public.waitlist where phone like '+1902555019%'`);
+  await db.query(`delete from public.inbound_messages where from_phone like '+190255501%'`);
+  await db.query(`delete from public.outbound_messages where to_address like '+190255501%'`);
   await db.query(`delete from public.season_alerts where phone like '+1902555019%'`);
 }
 
@@ -252,7 +255,7 @@ export async function loadDemoData(): Promise<void> {
     const d2 = await openDay(d1 + 1);
 
     // Harbourview: the main demo shop, with something in every state.
-    await add('harbourview', 'tires', await at(d1, '10:00'), 'pending', { expiresInMin: 55, problem: 'Winter tires are on rims in the trunk.' });
+    const lateDriver = await add('harbourview', 'tires', await at(d1, '10:00'), 'pending', { expiresInMin: 55, problem: 'Winter tires are on rims in the trunk.' });
     await add('harbourview', 'brakes', await at(d2, '13:30'), 'pending', { expiresInMin: 35, problem: 'Squealing from the front when braking.' });
     await add('harbourview', 'oil', await at(d1, '14:00'), 'confirmed', { problem: 'Oil change light came on.' });
     await add('harbourview', 'diag', await at(d2, '09:00'), 'confirmed', { problem: 'Check engine light, car runs fine.' });
@@ -276,6 +279,22 @@ export async function loadDemoData(): Promise<void> {
     const cancelled = await add('harbourview', 'tires', await at(d2, '11:00'), 'confirmed');
     await db.query(`update public.bookings set status = 'cancelled', cancelled_at = now() - interval '2 hours',
                     cancelled_by = 'driver' where id = $1`, [cancelled]);
+    // Texts drivers sent to the Squeeze-In number (admin Inbox; the shop sees the accepted one).
+    const demoText = async (bookingId: string | null, phone: string | null, body: string, kind: string, minutesAgo: number) => {
+      await db.query(
+        `insert into public.inbound_messages (from_phone, body, kind, booking_id, auto_replied, created_at)
+         values (coalesce($1, (select customer_phone from public.booking_contacts where booking_id = $2)), $3, $4, $2, true,
+                 now() - make_interval(mins => $5))`,
+        [phone, bookingId, body, kind, minutesAgo]);
+    };
+    await demoText(inShop, null, 'Hi, while it is in could you also look at the wiper blades? They streak.', 'question', 20);
+    await demoText(lateDriver, null, 'Might be 10 minutes late tomorrow, sorry!', 'question', 3);
+    await demoText(null, '+19025550195', 'Do you guys do oil changes in Bedford on Saturdays?', 'other', 90);
+    await db.query(
+      `insert into public.outbound_messages (channel, kind, to_address, body, status, created_at)
+       values ('sms', 'auto_reply', '+19025550195', $1, 'logged', now() - interval '89 minutes')`,
+      ["Squeeze-In: thanks for your text! This number sends booking texts and isn't watched all the time. " +
+        'For a booking, tap the link in your booking text or call the shop. Book a time: ' + appUrl() + ' Reply C to cancel a booking.']);
     // Alert sign-ups for the admin Alerts page.
     for (const [i, postal] of ['B3H 1A1', 'B2Y 3K4', 'B4A 2C8'].entries()) {
       await db.query(`insert into public.season_alerts (phone, postal_code, consent_at) values ($1, $2, now() - interval '3 days')
