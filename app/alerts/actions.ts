@@ -3,6 +3,7 @@
 import type { ActionResult } from '@/lib/action-result';
 import { withRole } from '@/lib/db';
 import { isJobCategory, JOB_CATEGORIES, normalizePhone, str } from '@/lib/format';
+import { subscribeSeasonAlerts } from '@/lib/alerts';
 import { locatePlace } from '@/lib/geo';
 import { sendSms } from '@/lib/messaging';
 import { formatLongDay, isYmd, ymd } from '@/lib/time';
@@ -45,15 +46,7 @@ export async function joinSeasonAlert(form: FormData): Promise<ActionResult> {
   const postal = str(form, 'postal_code').slice(0, 60) || null;
   if (!phone) return { error: 'Enter a 10-digit mobile number.' };
   if (form.get('consent') === null) return { error: 'Please agree to get the texts.' };
-  await withRole('app_service', null, (db) =>
-    db.query(
-      `insert into public.season_alerts (phone, postal_code, category, consent_at)
-       values ($1, $2, 'tires', now())
-       on conflict (phone, category) do update
-         set postal_code = coalesce(excluded.postal_code, public.season_alerts.postal_code),
-             consent_at = now(), unsubscribed_at = null`,
-      [phone, postal],
-    ));
+  await subscribeSeasonAlerts(phone, 'signup_form', postal);
   await sendSms(phone,
     'Squeeze-In: you\'re signed up for tire season alerts. We\'ll text you in spring and fall when shops open ' +
       'tire swap times. Reply STOP to opt out.',

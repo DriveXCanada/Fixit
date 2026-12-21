@@ -15,6 +15,7 @@ const KIND: Record<string, [string, string]> = {
   feedback: ['Feedback', 'bg-green-100 text-green-800'],
   cancel: ['Cancelled (C)', 'bg-amber-100 text-amber-800'],
   stop: ['Opted out (STOP)', 'bg-red-100 text-red-800'],
+  alerts: ['Joined tire alerts (TIRES)', 'bg-green-100 text-green-800'],
 };
 
 type Convo = { phone: string; last_at: Date; last_body: string; unread: number; total: number; name: string | null };

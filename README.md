@@ -81,7 +81,7 @@ time they accept a booking, and each new booking records the version the driver 
 | Call me first | booking form | `bookings.call_first`; shown to the shop with the phone number once accepted. |
 | Waitlist | search with no results | Driver leaves a mobile number; checked every minute and texted once when an opening appears (`waitlist`). |
 | Free now | shop Overview | Opens 1–4 hours from the next quarter hour, today. |
-| Tire season alerts | home page; Admin → Alerts | Drivers sign up; you send the seasonal text from Admin → Alerts (at most once a week per person). STOP removes them. |
+| Tire season alerts | home page, booking form, reply TIRES; Admin → Alerts | Drivers opt in themselves: the home-page form, an **unticked** box on the booking form, or replying TIRES to the invitation in their booking-confirmed text (sent only to drivers not already on the list). How each person opted in is kept (`season_alerts.consent_source`) as proof of consent. Agreeing to the terms never signs anyone up (CASL); you send the seasonal text from Admin → Alerts (at most once a week per person). STOP removes them. |
 | Calendar feed | Profile → Bookings in your calendar | Private iCalendar link (`/api/calendar/<token>.ics`) of accepted bookings for Google, Outlook or iPhone. The owner can reset the link. |
 | Running total | shop Overview | Completed visits this month × $4.99, with the 7-day payment note. |
 | Google listing | Profile → Get booked from Google | Steps to add the shop's Squeeze-In link to its Google Business Profile. |

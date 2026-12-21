@@ -9,9 +9,13 @@ import { sendSeasonAlert } from '../actions';
 export default async function AdminAlerts() {
   const admin = await requireAdmin();
   const { season, waiting } = await withRole('app_authenticated', admin.id, async (db) => {
-    const season = (await db.query<{ active: number; total: number; last_sent: Date | null }>(
+    const season = (await db.query<{ active: number; total: number; last_sent: Date | null; form: number; booking: number; sms: number }>(
       `select count(*) filter (where unsubscribed_at is null)::int as active, count(*)::int as total,
-              max(last_sent_at) as last_sent from public.season_alerts`)).rows[0];
+              max(last_sent_at) as last_sent,
+              count(*) filter (where unsubscribed_at is null and consent_source = 'signup_form')::int as form,
+              count(*) filter (where unsubscribed_at is null and consent_source = 'booking_form')::int as booking,
+              count(*) filter (where unsubscribed_at is null and consent_source = 'sms_reply')::int as sms
+         from public.season_alerts`)).rows[0];
     const waiting = (await db.query<{ phone: string; category: JobCategory; date: string; where_text: string; notified_at: Date | null }>(
       `select phone, category, to_char(date, 'YYYY-MM-DD') as date, where_text, notified_at from public.waitlist order by date, created_at limit 100`)).rows;
     return { season, waiting };
@@ -24,6 +28,9 @@ export default async function AdminAlerts() {
       <section className="card space-y-3">
         <h2 className="font-display text-xl uppercase tracking-wide">Tire season alerts</h2>
         <p><span className="text-3xl font-bold">{season.active}</span> <span className="text-slate-600">active subscribers ({season.total - season.active} opted out)</span></p>
+        <p className="text-sm text-slate-600">
+          Signed up from the home page: {season.form} · ticked the box when booking: {season.booking} · replied TIRES: {season.sms}
+        </p>
         {season.last_sent && <p className="text-sm text-slate-600">Last sent {formatDateTime(season.last_sent)}.</p>}
         <p className="text-sm text-slate-600">
           Send this when shops start posting tire swap time (usually late March and October). Each person gets it at most once a week.

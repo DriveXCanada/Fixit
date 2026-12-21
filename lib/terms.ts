@@ -3,7 +3,7 @@
 // confirming a booking). Change TERMS_VERSION whenever the wording changes,
 // so it's clear which version each person agreed to.
 
-export const TERMS_VERSION = '2026-12-20';
+export const TERMS_VERSION = '2026-12-22';
 
 export type TermsSection = { heading: string; body: string[] };
 
@@ -36,7 +36,7 @@ export const DRIVER_TERMS: TermsSection[] = [
   {
     heading: '4. Your information and texts',
     body: [
-      'We keep your name, phone and email hidden from the shop until it accepts your request, then share them with that shop only so it can deliver and follow up on your booking. We text you about your booking, including one feedback text after the visit. Reply STOP to opt out of texts.',
+      'We keep your name, phone and email hidden from the shop until it accepts your request, then share them with that shop only so it can deliver and follow up on your booking. We text you about your booking, including one feedback text after the visit. Your booking texts may invite you to join our tire season alerts; you are only added if you tick the separate box on the booking form or reply TIRES. Agreeing to these terms does not sign you up. Reply STOP to opt out of texts.',
     ],
   },
   {

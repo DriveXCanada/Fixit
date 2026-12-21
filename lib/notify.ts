@@ -1,6 +1,7 @@
 import 'server-only';
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
+import { onSeasonList } from '@/lib/alerts';
 import { formatPhone } from '@/lib/format';
 import { sendEmail, sendSms } from '@/lib/messaging';
 import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
@@ -119,10 +120,12 @@ export async function notifyConfirmed(bookingId: string): Promise<void> {
   if (!b) return;
   const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'confirmed' };
   const when = bookingWhenShort(b);
+  // Invite (not sign up) drivers who aren't on the tire list: they opt in by replying TIRES.
+  const invite = (await onSeasonList(b.customer_phone)) ? '' : ' Want a heads-up when tire season opens? Reply TIRES.';
   await sendSms(
     b.customer_phone,
     `Confirmed: ${b.job_name} at ${b.shop_name}, ${b.shop_address}, ${when}. ` +
-      `Shop phone ${b.shop_phone}. Details: ${statusUrl(b)}`,
+      `Shop phone ${b.shop_phone}. Details: ${statusUrl(b)}${invite}`,
     meta,
   );
   if (b.customer_email) {

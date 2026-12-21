@@ -96,6 +96,13 @@ export default async function BookPage({ searchParams }: {
                 <input type="checkbox" name="sms_consent" className="mt-1 h-4 w-4" required />
                 <span>I agree to get text messages from Squeeze-In about this booking, including one feedback text after the visit. Reply STOP to opt out.</span>
               </label>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="season_alerts" className="mt-1 h-4 w-4" />
+                <span>
+                  <span className="text-slate-500">Optional:</span> also text me when tire swap season opens (a few times a year).
+                  Reply STOP anytime.
+                </span>
+              </label>
               <p className="text-xs text-slate-500">
                 The shop has {config.requestExpiryMinutes()} minutes to accept, or the request expires and we text you.
               </p>

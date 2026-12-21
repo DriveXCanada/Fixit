@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appUrl, config } from '@/lib/config';
+import { subscribeSeasonAlerts } from '@/lib/alerts';
 import { withRole } from '@/lib/db';
 import { classifyServed } from '@/lib/feedback';
 import { normalizePhone } from '@/lib/format';
@@ -48,7 +49,7 @@ function validSignature(url: string, params: URLSearchParams, signature: string 
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-type Kind = 'cancel' | 'stop' | 'feedback' | 'question' | 'other';
+type Kind = 'cancel' | 'stop' | 'feedback' | 'question' | 'other' | 'alerts';
 
 async function record(from: string, body: string, kind: Kind, bookingId: string | null, sid: string | null): Promise<string> {
   return withRole('app_service', null, async (db) =>
@@ -161,6 +162,13 @@ export async function POST(req: Request) {
     });
     await record(from, body, 'stop', null, sid);
     return twiml();
+  }
+  if (/^tires?[.!]?$/i.test(body)) {
+    // The driver's own opt-in, in reply to the invitation in their booking-confirmed text.
+    await subscribeSeasonAlerts(from, 'sms_reply');
+    await record(from, body, 'alerts', null, sid);
+    return twiml("Squeeze-In: you're on the tire season list. We'll text you in spring and fall when shops open " +
+      'tire swap times. Reply STOP to opt out.');
   }
   if (/^(start|unstop|help|info|yes)$/i.test(body) && !(await feedbackBooking(from))) {
     // Twilio answers START / HELP itself.

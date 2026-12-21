@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import type { ActionResult } from '@/lib/action-result';
+import { subscribeSeasonAlerts } from '@/lib/alerts';
 import { config } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { normalizeEmail, normalizePhone, str } from '@/lib/format';
@@ -12,7 +13,7 @@ import type { PoolClient } from 'pg';
 
 type Details = {
   name: string; phone: string; email: string | null; year: number | null;
-  make: string | null; model: string | null; problem: string | null; callFirst: boolean;
+  make: string | null; model: string | null; problem: string | null; callFirst: boolean; seasonAlerts: boolean;
 };
 
 function readDetails(form: FormData): Details | { error: string } {
@@ -33,6 +34,8 @@ function readDetails(form: FormData): Details | { error: string } {
     model: str(form, 'vehicle_model').slice(0, 60) || null,
     problem: str(form, 'problem').slice(0, 1000) || null,
     callFirst: form.get('call_first') !== null,
+    // Separate, unticked box: its own opt-in, not part of the terms.
+    seasonAlerts: form.get('season_alerts') !== null,
   };
 }
 
@@ -53,6 +56,7 @@ async function submit(d: Details, create: (db: PoolClient) => Promise<{ booking_
       await db.query(
         'update public.bookings set terms_version = $2, terms_accepted_at = now(), call_first = $3 where id = $1',
         [made.booking_id, TERMS_VERSION, d.callFirst]);
+      if (d.seasonAlerts) await subscribeSeasonAlerts(d.phone, 'booking_form', null, db);
       return made;
     });
   } catch (err) {
