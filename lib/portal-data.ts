@@ -109,3 +109,22 @@ export async function heldTextCounts(userId: string, bookingIds: string[]): Prom
   for (const r of rows) if (r.n > 0) map.set(r.id, r.n);
   return map;
 }
+
+export type ShopNotification = { id: string; kind: string; title: string; link: string; created_at: string; unread: boolean };
+
+/** The signed-in member's notification box: latest 30 for their shop, and how many are new to them. */
+export async function notificationsFor(userId: string): Promise<{ unread: number; items: ShopNotification[] } | null> {
+  return withRole('app_authenticated', userId, async (db) => {
+    const { rows: [me] } = await db.query<{ shop_id: string; seen: Date }>(
+      `select shop_id, notifications_seen_at as seen from public.shop_users where user_id = $1 order by created_at limit 1`, [userId]);
+    if (!me) return null;
+    const { rows } = await db.query<ShopNotification>(
+      `select id, kind, title, link, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at,
+              created_at > $2 as unread
+         from public.shop_notifications where shop_id = $1 order by created_at desc limit 30`,
+      [me.shop_id, me.seen]);
+    const { rows: [c] } = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.shop_notifications where shop_id = $1 and created_at > $2', [me.shop_id, me.seen]);
+    return { unread: c.n, items: rows };
+  });
+}

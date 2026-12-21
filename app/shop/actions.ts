@@ -548,3 +548,21 @@ export async function markOutcome(bookingId: string, outcome: 'completed' | 'no_
   revalidatePath('/shop', 'layout');
   return {};
 }
+
+export async function markNotificationsSeen(): Promise<void> {
+  const { user, shop } = await portal();
+  await withRole('app_authenticated', user.id, (db) => db.query('select public.mark_shop_notifications_seen($1)', [shop.id]));
+}
+
+const SMS_EVENTS = ['request', 'cancelled', 'answered', 'driver_text', 'suggested', 'expired'];
+
+export async function updateTextAlerts(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can change text alerts.' };
+  const events = form.getAll('events').map(String).filter((e) => SMS_EVENTS.includes(e));
+  const updated = await withRole('app_authenticated', user.id, (db) =>
+    db.query('update public.shops set sms_events = $2 where id = $1', [shop.id, events]));
+  if (!updated.rowCount) return { error: 'Only the shop owner can change text alerts.' };
+  revalidatePath('/shop/profile');
+  return { message: 'Text alerts saved.' };
+}

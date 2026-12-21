@@ -3,7 +3,8 @@ import { ProfileFields } from '@/components/profile-fields';
 import { appUrl } from '@/lib/config';
 import { getPortalContext } from '@/lib/shop';
 import { dropoffText, WEEKDAYS, weekdaysText } from '@/lib/time';
-import { resetCalendarLink, updateDropoff, updateProfile } from '../../actions';
+import { formatPhone } from '@/lib/format';
+import { resetCalendarLink, updateDropoff, updateProfile, updateTextAlerts } from '../../actions';
 
 export const metadata = { title: 'Profile · Squeeze-In' };
 
@@ -25,6 +26,37 @@ export default async function ProfilePage() {
           <div className="space-y-4"><ProfileFields shop={shop} disabled /></div>
         )}
       </div>
+
+      <section id="alerts" className="card space-y-3">
+        <h2 className="font-display text-xl uppercase tracking-wide">Alerts</h2>
+        <p className="text-sm text-slate-600">
+          Everything shows in the 🔔 bell at the top of the portal. Open it and tap <strong>Turn on sound</strong> for a chime
+          on this computer or tablet; it plays while the portal is open, even in a background tab.
+        </p>
+        <p className="text-sm text-slate-600">
+          {shop.notify_sms_phone
+            ? <>Also text <strong>{formatPhone(shop.notify_sms_phone)}</strong> for:</>
+            : <>Add a mobile number for texts in the profile above, then choose what to be texted about:</>}
+          {' '}(emails to {shop.billing_email} don&apos;t change.)
+        </p>
+        <ActionForm action={updateTextAlerts} submitLabel="Save alerts" className="space-y-3">
+          <fieldset disabled={!isOwner} className="grid gap-2 sm:grid-cols-2">
+            {([
+              ['request', 'New booking requests'],
+              ['driver_text', 'A driver texts about a booking'],
+              ['cancelled', 'A driver cancels'],
+              ['answered', 'A driver answers an update (approve / no)'],
+              ['suggested', 'A driver takes a time you suggested'],
+              ['expired', "A request expired before it was answered"],
+            ] as const).map(([v, label]) => (
+              <label key={v} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="events" value={v} defaultChecked={shop.sms_events.includes(v)} className="h-4 w-4" />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </ActionForm>
+      </section>
 
       <section id="dropoff" className="card space-y-3">
         <h2 className="font-display text-xl uppercase tracking-wide">Drop-off appointments</h2>

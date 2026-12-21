@@ -26,6 +26,8 @@ type BookingInfo = {
   shop_phone: string;
   shop_address: string;
   notify_sms_phone: string | null;
+  sms_events: string[];
+  shop_id: string;
   billing_email: string;
   customer_name: string;
   customer_phone: string;
@@ -40,7 +42,7 @@ async function load(bookingId: string): Promise<BookingInfo | null> {
               b.problem, j.name as job_name, s.name as shop_name, s.slug as shop_slug,
               s.phone as shop_phone,
               s.address_line || ', ' || s.city as shop_address,
-              s.notify_sms_phone, s.billing_email,
+              s.notify_sms_phone, s.sms_events, s.id as shop_id, s.billing_email,
               c.customer_name, c.customer_phone, c.customer_email
          from public.bookings b
          join public.jobs j on j.id = b.job_id
@@ -51,6 +53,22 @@ async function load(bookingId: string): Promise<BookingInfo | null> {
     );
     return rows[0] ?? null;
   });
+}
+
+type ShopEvent = 'request' | 'cancelled' | 'answered' | 'driver_text' | 'suggested' | 'expired';
+
+/**
+ * Puts an event in the shop's notification box (portal bell) and texts the
+ * shop's alert number if the shop wants texts for this kind of event.
+ * The title must not hold driver contact details unless the booking is accepted.
+ */
+async function toShop(b: BookingInfo, kind: ShopEvent, title: string, link: string, sms?: { text: string; kind: string }) {
+  await withRole('app_service', null, (db) =>
+    db.query('insert into public.shop_notifications (shop_id, booking_id, kind, title, link) values ($1, $2, $3, $4, $5)',
+      [b.shop_id, b.id, kind, title.slice(0, 300), link]));
+  if (sms && b.notify_sms_phone && b.sms_events.includes(kind)) {
+    await sendSms(b.notify_sms_phone, sms.text, { bookingId: b.id, logOnly: isDemo(b), kind: sms.kind });
+  }
 }
 
 const statusUrl = (b: BookingInfo) => `${appUrl()}/b/${b.public_token}`;
@@ -74,9 +92,8 @@ export async function notifyRequestCreated(bookingId: string): Promise<void> {
   const shopText =
     `Squeeze-In: new request. ${b.job_name}, ${b.vehicle || 'vehicle not given'}, ${when}. ` +
     `Answer within ${minutes} min: ${appUrl()}/shop/requests`;
-  if (b.notify_sms_phone) {
-    await sendSms(b.notify_sms_phone, shopText, { ...meta, kind: 'shop_new_request' });
-  }
+  await toShop(b, 'request', `New request: ${b.job_name}, ${when}${b.vehicle ? `, ${b.vehicle}` : ''}`, '/shop/requests',
+    { text: shopText, kind: 'shop_new_request' });
   await sendEmail(
     b.billing_email,
     `New booking request: ${b.job_name}, ${when}`,
@@ -152,7 +169,8 @@ export async function notifyTookSuggestedTime(newBookingId: string): Promise<voi
   const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'shop_took_suggested' };
   const text = `Squeeze-In: the driver took your suggested time. ${b.job_name}, ${b.vehicle || 'vehicle not given'}, ` +
     `${bookingWhenShort(b)}. It's confirmed: ${appUrl()}/shop/bookings`;
-  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, meta);
+  await toShop(b, 'suggested', `Booked from your suggested time: ${b.job_name}, ${bookingWhenShort(b)}`, '/shop/bookings',
+    { text, kind: meta.kind });
   await sendEmail(b.billing_email, `Booked from your suggested time: ${b.job_name}, ${bookingWhenShort(b)}`,
     `${text}\n\nDriver: ${b.customer_name}, ${b.customer_phone}`, meta);
 }
@@ -181,7 +199,8 @@ export async function notifyDriverCancelled(bookingId: string): Promise<void> {
     { ...meta, kind: 'driver_cancelled' });
   const text = `Squeeze-In: a driver cancelled. ${b.job_name}, ${b.vehicle || 'vehicle not given'}, ${bookingWhenShort(b)}. ` +
     `That time is open for booking again.`;
-  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, { ...meta, kind: 'shop_driver_cancelled' });
+  await toShop(b, 'cancelled', `A driver cancelled: ${b.job_name}, ${bookingWhenShort(b)}`, '/shop/bookings',
+    { text, kind: 'shop_driver_cancelled' });
   await sendEmail(b.billing_email, `Cancelled by the driver: ${b.job_name}, ${bookingWhenShort(b)}`, text,
     { ...meta, kind: 'shop_driver_cancelled' });
 }
@@ -210,7 +229,9 @@ export async function notifyUpdateAnswered(bookingId: string, response: 'approve
   const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'shop_update_answered' };
   const text = `Squeeze-In: ${b.customer_name} ${response === 'approved' ? 'APPROVED' : 'said NO to'} the work you asked about ` +
     `on the ${b.vehicle || 'car'} (${b.job_name}). ${appUrl()}/shop/bookings`;
-  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, meta);
+  await toShop(b, 'answered',
+    `Driver ${response === 'approved' ? 'approved' : 'said no to'} the extra work: ${b.vehicle || b.job_name}`, '/shop/bookings',
+    { text, kind: meta.kind });
   await sendEmail(b.billing_email, `Driver ${response === 'approved' ? 'approved' : 'declined'} your update: ${b.vehicle || b.job_name}`, text, meta);
 }
 
@@ -223,6 +244,8 @@ export async function notifyExpired(bookingId: string): Promise<void> {
       `so it has been cancelled. Find another time: ${statusUrl(b)}`,
     { bookingId: b.id, logOnly: isDemo(b), kind: 'expired' },
   );
+  await toShop(b, 'expired', `Missed request (expired): ${b.job_name}, ${bookingWhenShort(b)}`, '/shop/bookings',
+    { text: `Squeeze-In: a request expired before anyone answered. ${b.job_name}, ${bookingWhenShort(b)}.`, kind: 'shop_expired' });
 }
 
 export async function notifyFeedbackRequest(bookingId: string): Promise<void> {
@@ -263,11 +286,20 @@ const CONTACT_VISIBLE = ['confirmed', 'completed', 'no_show'];
  */
 export async function notifyShopOfDriverText(bookingId: string, body: string): Promise<boolean> {
   const b = await load(bookingId);
-  if (!b || !CONTACT_VISIBLE.includes(b.status)) return false;
+  if (!b) return false;
+  if (!CONTACT_VISIBLE.includes(b.status)) {
+    // Not accepted yet: the bell says a text is waiting, nothing more.
+    if (b.status === 'pending') {
+      await toShop(b, 'driver_text', `A driver texted about their request (${b.job_name}, ${bookingWhenShort(b)}). Accept it to read it.`,
+        '/shop/requests');
+    }
+    return false;
+  }
   const meta = { bookingId: b.id, logOnly: isDemo(b), kind: 'shop_driver_text' };
   const text = `Squeeze-In: the driver for ${b.job_name}, ${b.vehicle || 'vehicle not given'}, ${bookingWhenShort(b)} texted: ` +
     `"${body.slice(0, 400)}" Reply to ${b.customer_name} at ${formatPhone(b.customer_phone)}.`;
-  if (b.notify_sms_phone) await sendSms(b.notify_sms_phone, text, meta);
+  await toShop(b, 'driver_text', `${b.customer_name} texted about ${b.job_name}, ${bookingWhenShort(b)}: "${body.slice(0, 120)}"`,
+    '/shop/bookings', { text, kind: meta.kind });
   await sendEmail(b.billing_email, `Text from your driver: ${b.job_name}, ${bookingWhenShort(b)}`, text, meta);
   return true;
 }

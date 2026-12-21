@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { BrandMark } from '@/components/brand';
 import { currentUserIsAdmin } from '@/lib/admin';
-import { portalCounts } from '@/lib/portal-data';
+import { NotificationBell } from '@/components/notification-bell';
+import { notificationsFor, portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 import { logOut } from '../actions';
 
@@ -9,6 +10,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const { user, shop } = await getPortalContext();
   const counts = shop ? await portalCounts(user.id, shop.id) : null;
   const admin = await currentUserIsAdmin();
+  const notes = shop ? await notificationsFor(user.id) : null;
 
   const nav = [
     { href: '/shop', label: 'Overview' },
@@ -33,6 +35,7 @@ export default async function PortalLayout({ children }: { children: React.React
               </div>
             </Link>
             <div className="flex items-center gap-4">
+              {notes && <NotificationBell initial={notes} />}
               {admin && <Link href="/admin" className="text-sm font-medium text-steel underline hover:text-white">Admin</Link>}
               <form action={logOut}>
                 <button className="text-sm font-medium text-steel underline hover:text-white">Log out</button>

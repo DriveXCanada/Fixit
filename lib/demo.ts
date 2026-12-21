@@ -295,6 +295,25 @@ export async function loadDemoData(): Promise<void> {
        values ('sms', 'auto_reply', '+19025550195', $1, 'logged', now() - interval '89 minutes')`,
       ["Squeeze-In: thanks for your text! This number sends booking texts and isn't watched all the time. " +
         'For a booking, tap the link in your booking text or call the shop. Book a time: ' + appUrl() + ' Reply C to cancel a booking.']);
+    // The Harbourview bell: two new, the rest already read. Titles come from the bookings themselves.
+    const note = async (bookingId: string, kind: string, title: string, link: string, minutesAgo: number) => {
+      await db.query(
+        `insert into public.shop_notifications (shop_id, booking_id, kind, title, link, created_at)
+         select b.shop_id, b.id, $2,
+                replace(replace(replace($3, '{job}', j.name), '{vehicle}', concat_ws(' ', b.vehicle_year::text, b.vehicle_make, b.vehicle_model)),
+                        '{first}', split_part(c.customer_name, ' ', 1)),
+                $4, now() - make_interval(mins => $5)
+           from public.bookings b join public.jobs j on j.id = b.job_id join public.booking_contacts c on c.booking_id = b.id
+          where b.id = $1`,
+        [bookingId, kind, title, link, minutesAgo]);
+    };
+    await note(cancelled, 'cancelled', 'A driver cancelled: {job}, {vehicle}', '/shop/bookings', 120);
+    await note(inShop, 'request', 'New request: {job}, {vehicle}', '/shop/requests', 26 * 60);
+    await note(inShop, 'driver_text', '{first} texted about {job}: "Hi, while it is in could you also look at the wiper blades?"', '/shop/bookings', 20);
+    await note(lateDriver, 'request', 'New request: {job}, {vehicle}', '/shop/requests', 5);
+    await note(lateDriver, 'driver_text', 'A driver texted about their request ({job}). Accept it to read it.', '/shop/requests', 3);
+    await db.query(`update public.shop_users set notifications_seen_at = now() - interval '10 minutes' where shop_id = $1`,
+      [ids.harbourview.shop]);
     // Alert sign-ups for the admin Alerts page.
     for (const [i, postal] of ['B3H 1A1', 'B2Y 3K4', 'B4A 2C8'].entries()) {
       await db.query(`insert into public.season_alerts (phone, postal_code, consent_at) values ($1, $2, now() - interval '3 days')
