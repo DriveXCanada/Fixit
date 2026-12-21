@@ -2,6 +2,7 @@ import 'server-only';
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { JOB_CATEGORIES, type JobCategory } from '@/lib/format';
+import { geocodeShop } from '@/lib/geo';
 import { sendSms } from '@/lib/messaging';
 import { notifyExpired, notifyFeedbackRequest, notifyReminder } from '@/lib/notify';
 import { searchOpenings } from '@/lib/public-data';
@@ -89,10 +90,10 @@ export async function checkWaitlist(): Promise<number> {
     const claimed = await withRole('app_service', null, (db) =>
       db.query('update public.waitlist set notified_at = now() where id = $1 and notified_at is null', [w.id]));
     if (!claimed.rowCount) continue;
-    const link = `${appUrl()}/search?${new URLSearchParams({ where: w.where_text, date: w.date, type: w.category })}`;
+    const link = `${appUrl()}/search?${new URLSearchParams({ where: w.where_text, ...(w.where_text === 'your location' ? { near: `${Number(w.lat).toFixed(3)},${Number(w.lng).toFixed(3)}` } : {}), date: w.date, type: w.category })}`;
     await sendSms(w.phone,
       `Squeeze-In: an opening just came up for ${JOB_CATEGORIES[w.category].toLowerCase()} on ` +
-        `${formatLongDay(`${w.date}T12:00:00Z`)} near ${w.where_text}. Grab it before it's gone: ${link}`,
+        `${formatLongDay(`${w.date}T12:00:00Z`)} near ${w.where_text === 'your location' ? 'you' : w.where_text}. Grab it before it's gone: ${link}`,
       { kind: 'waitlist_opening' });
     sent++;
   }
@@ -102,6 +103,31 @@ export async function checkWaitlist(): Promise<number> {
 let running = false;
 
 /** Runs every job once. Skips if a run is already in progress in this process. */
+/**
+ * Shops placed only by postal area (or never looked up): try the street
+ * address again, one shop a minute, each at most once a week. Demo shops keep
+ * their hand-placed points.
+ */
+async function refineShopLocations(): Promise<number> {
+  const shop = await withRole('app_service', null, async (db) =>
+    (await db.query<{ id: string; address_line: string; city: string; postal_code: string }>(
+      `select id, address_line, city, postal_code from public.shops
+        where slug not like 'demo-%' and coalesce(location_source, 'postal') = 'postal'
+          and (location_checked_at is null or location_checked_at < now() - interval '7 days')
+        order by location_checked_at nulls first limit 1`)).rows[0]);
+  if (!shop) return 0;
+  const point = await geocodeShop(shop.address_line, shop.city, shop.postal_code);
+  await withRole('app_service', null, (db) =>
+    db.query(
+      `update public.shops set location_checked_at = now(),
+              location_source = case when $2 then 'address' else 'postal' end,
+              lat = case when $2 then $3 else coalesce(lat, $3) end,
+              lng = case when $2 then $4 else coalesce(lng, $4) end
+        where id = $1`,
+      [shop.id, !!point?.precise, point?.lat ?? null, point?.lng ?? null]));
+  return point?.precise ? 1 : 0;
+}
+
 export async function runScheduledJobs(): Promise<Record<string, number> | null> {
   if (running) return null;
   running = true;
@@ -111,6 +137,7 @@ export async function runScheduledJobs(): Promise<Record<string, number> | null>
       feedbackTexts: await sendFeedbackRequests(),
       reminders: await sendReminders(),
       waitlist: await checkWaitlist(),
+      locations: await refineShopLocations().catch((err) => { console.error('location refine failed', err); return 0; }),
     };
   } finally {
     running = false;

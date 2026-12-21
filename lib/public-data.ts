@@ -24,6 +24,7 @@ export type PublicShop = {
   id: string; slug: string; name: string; address_line: string; city: string; province: string;
   postal_code: string; phone: string; hours: string | null; makes_serviced: string[];
   offers_dropoff: boolean; dropoff_from: string; dropoff_until: string; dropoff_ready_by: string; dropoff_days: number[];
+  lat: number | null; lng: number | null;
 };
 export type PublicJob = {
   id: string; shop_id: string; name: string; category: string; duration_minutes: number;
@@ -34,7 +35,7 @@ export async function shopBySlug(slug: string): Promise<{ shop: PublicShop; jobs
   return withRole('app_anon', null, async (db) => {
     const s = await db.query<PublicShop>(
       `select id, slug, name, address_line, city, province, postal_code, phone, hours, makes_serviced,
-              offers_dropoff, dropoff_from, dropoff_until, dropoff_ready_by, dropoff_days
+              offers_dropoff, dropoff_from, dropoff_until, dropoff_ready_by, dropoff_days, lat, lng
          from public.public_shops where slug = $1`, [slug]);
     if (!s.rows[0]) return null;
     const j = await db.query<PublicJob>(

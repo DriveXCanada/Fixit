@@ -113,11 +113,12 @@ export async function signUp(form: FormData): Promise<ActionResult> {
         `insert into public.shops (owner_user_id, slug, name, address_line, city, postal_code, phone,
                                    hours, makes_serviced, billing_email, notify_sms_phone, lat, lng,
                                    agreement_version, agreement_accepted_at, agreement_accepted_by,
-                                   terms_version, terms_accepted_at, terms_accepted_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1, $15, now(), $1)`,
+                                   terms_version, terms_accepted_at, terms_accepted_by, location_source, location_checked_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1, $15, now(), $1, $16, now())`,
         [id, slug, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
-         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, AGREEMENT_VERSION, TERMS_VERSION],
+         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, AGREEMENT_VERSION, TERMS_VERSION,
+         point ? (point.precise ? 'address' : 'postal') : null],
       );
       return id;
     });
@@ -197,7 +198,9 @@ export async function updateProfile(form: FormData): Promise<ActionResult> {
   if (shop.role !== 'owner') return { error: 'Only the shop owner can edit the profile.' };
   const profile = readProfile(form);
   if ('error' in profile) return profile;
-  const point = await geocodeShop(profile.address_line, profile.city, profile.postal_code);
+  const moved = profile.address_line !== shop.address_line || profile.city !== shop.city || profile.postal_code !== shop.postal_code;
+  // Same address: keep the point (and let the background job refine a postal-area one).
+  const point = moved ? await geocodeShop(profile.address_line, profile.city, profile.postal_code) : null;
 
   try {
     const updated = await withRole('app_authenticated', user.id, (db) =>
@@ -213,6 +216,11 @@ export async function updateProfile(form: FormData): Promise<ActionResult> {
       ),
     );
     if (!updated.rowCount) return { error: 'Only the shop owner can edit the profile.' };
+    if (moved) {
+      await withRole('app_service', null, (db) =>
+        db.query('update public.shops set location_source = $2, location_checked_at = now() where id = $1',
+          [shop.id, point ? (point.precise ? 'address' : 'postal') : null]));
+    }
   } catch (err) {
     return { error: dbErrorMessage(err) };
   }

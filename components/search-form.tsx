@@ -1,17 +1,13 @@
+import { WhereField } from '@/components/where-field';
 import { AREAS } from '@/lib/geo';
 import { JOB_CATEGORIES } from '@/lib/format';
 
-export function SearchForm({ where = '', date, type = '', today, compact = false }: {
-  where?: string; date: string; type?: string; today: string; compact?: boolean;
+export function SearchForm({ where = '', near = '', date, type = '', today, compact = false }: {
+  where?: string; near?: string; date: string; type?: string; today: string; compact?: boolean;
 }) {
   return (
-    <form action="/search" method="get" className={compact ? 'grid gap-3 sm:grid-cols-4 sm:items-end' : 'space-y-4'}>
-      <label className="block">
-        <span className="label">Postal code or area</span>
-        <input className="input" name="where" defaultValue={where} list="areas" placeholder="B3H 1A1 or Dartmouth"
-               autoComplete="postal-code" required />
-        <datalist id="areas">{Object.keys(AREAS).map((a) => <option key={a} value={a} />)}</datalist>
-      </label>
+    <form action="/search" method="get" className={compact ? 'grid gap-3 sm:grid-cols-4 sm:items-start' : 'space-y-4'}>
+      <WhereField where={where} near={near} areas={Object.keys(AREAS)} />
       <label className="block">
         <span className="label">Date</span>
         <input className="input" name="date" type="date" min={today} defaultValue={date} required />

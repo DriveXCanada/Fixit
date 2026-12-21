@@ -40,7 +40,6 @@ export default async function AdminDashboard() {
   const providers = [
     ['Texts (Twilio)', !!config.twilio(), 'texts are logged under Messages instead of sent'],
     ['Email (Resend)', !!config.resend(), 'emails are logged under Messages instead of sent'],
-    ['Street-level geocoding (Mapbox)', !!config.mapboxToken(), 'distances use the centre of each postal area'],
   ] as const;
   const statuses = ['pending', 'confirmed', 'completed', 'no_show', 'declined', 'expired', 'cancelled'];
 

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ShopRatingBadge } from '@/components/shop-rating';
+import { ShopMap } from '@/components/shop-map';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
 import { dropoffSpots, ratingsFor, shopBySlug, startTimes } from '@/lib/public-data';
@@ -37,6 +38,10 @@ export default async function ShopPage({
             <p className="text-sm"><span className="font-medium">Drop-off:</span> {weekdaysText(shop.dropoff_days)},{' '}
               {dropoffText(shop.dropoff_from, shop.dropoff_until, shop.dropoff_ready_by).replace('Drop off', 'drop off')}</p>
           )}
+          <div className="mt-4">
+            <ShopMap name={shop.name} lat={shop.lat} lng={shop.lng}
+                     address={`${shop.address_line}, ${shop.city}, ${shop.province} ${shop.postal_code}`} />
+          </div>
         </section>
 
         <section className="card space-y-4">

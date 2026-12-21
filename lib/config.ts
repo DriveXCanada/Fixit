@@ -38,7 +38,6 @@ export const config = {
     process.env.RESEND_API_KEY && process.env.EMAIL_FROM
       ? { key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM }
       : null,
-  mapboxToken: () => process.env.MAPBOX_TOKEN ?? null,
   /** Minutes a shop has to answer a request. */
   requestExpiryMinutes: () => {
     const m = Number(process.env.REQUEST_EXPIRY_MINUTES ?? '60');

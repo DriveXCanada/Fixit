@@ -3,15 +3,15 @@
 import type { ActionResult } from '@/lib/action-result';
 import { withRole } from '@/lib/db';
 import { isJobCategory, JOB_CATEGORIES, normalizePhone, str } from '@/lib/format';
-import { locate } from '@/lib/geo';
+import { locatePlace } from '@/lib/geo';
 import { sendSms } from '@/lib/messaging';
 import { formatLongDay, isYmd, ymd } from '@/lib/time';
 
 // Driver sign-ups for texts: a one-off waitlist for a day, and seasonal alerts.
 
-export async function joinWaitlist(where: string, date: string, type: string, form: FormData): Promise<ActionResult> {
+export async function joinWaitlist(where: string, near: string, date: string, type: string, form: FormData): Promise<ActionResult> {
   const phone = normalizePhone(str(form, 'phone'));
-  const place = locate(where);
+  const place = await locatePlace(where, near);
   if (!phone) return { error: 'Enter a 10-digit mobile number.' };
   if (form.get('consent') === null) return { error: 'Please agree to get the text.' };
   if (!place || !isYmd(date) || date < ymd() || !isJobCategory(type)) return { error: 'Search again and try once more.' };
@@ -25,7 +25,7 @@ export async function joinWaitlist(where: string, date: string, type: string, fo
          values ($1, $2, $3, $4, $5, $6, now())
          on conflict (phone, category, date) do update set notified_at = null, where_text = excluded.where_text,
                      lat = excluded.lat, lng = excluded.lng, consent_at = now()`,
-        [phone, type, date, where.slice(0, 60), place.lat, place.lng],
+        [phone, type, date, place.label.slice(0, 60), place.lat, place.lng],
       );
     });
   } catch (err) {
@@ -34,7 +34,7 @@ export async function joinWaitlist(where: string, date: string, type: string, fo
     return { error: 'Something went wrong. Please try again.' };
   }
   await sendSms(phone,
-    `Squeeze-In: you're on the list. We'll text you once if a shop near ${where} opens time for ` +
+    `Squeeze-In: you're on the list. We'll text you once if a shop near ${place.label === 'your location' ? 'you' : place.label} opens time for ` +
       `${JOB_CATEGORIES[type].toLowerCase()} on ${formatLongDay(`${date}T12:00:00Z`)}. Reply STOP to opt out.`,
     { kind: 'waitlist_joined' });
   return { message: "You're on the list. We'll text you if something opens up." };

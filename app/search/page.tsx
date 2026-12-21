@@ -5,13 +5,13 @@ import { ShopRatingBadge } from '@/components/shop-rating';
 import { SearchForm } from '@/components/search-form';
 import { SiteHeader } from '@/components/site-header';
 import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
-import { locate } from '@/lib/geo';
+import { locatePlace } from '@/lib/geo';
 import { ratingsFor, searchOpenings, type Opening } from '@/lib/public-data';
 import { addDays, dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
 
 export const metadata = { title: 'Openings · Squeeze-In' };
 
-type Params = { where?: string; date?: string; type?: string; sort?: string };
+type Params = { where?: string; near?: string; date?: string; type?: string; sort?: string };
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
@@ -19,12 +19,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const date = isYmd(p.date) && p.date >= today ? p.date : today;
   const where = (p.where ?? '').slice(0, 60);
   const type = p.type && isJobCategory(p.type) ? p.type : '';
-  const place = locate(where);
+  const near = /^-?\d{1,2}\.\d{1,4},-?\d{1,3}\.\d{1,4}$/.test(p.near ?? '') ? p.near! : '';
+  const place = await locatePlace(where, near);
 
   let error: string | null = null;
   let results: Opening[] = [];
   if (!type) error = 'Choose what you need done.';
-  else if (!place) error = "We couldn't find that postal code or area. Try a Halifax-area postal code like B3H 1A1, or an area like Dartmouth.";
+  else if (!place) error = "We couldn't find that place. Try a Nova Scotia postal code like B3H 1A1, a street address, an area like Dartmouth, or Use my location.";
   else results = await searchOpenings(date, type, place.lat, place.lng);
 
   // Group job rows by shop.
@@ -48,13 +49,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     list.sort((a, b) => low(a.jobs) - low(b.jobs) || (a.o.distance_km ?? 0) - (b.o.distance_km ?? 0));
   }
   const qs = (d: string, s: string = sort) =>
-    `/search?${new URLSearchParams({ where, date: d, type, ...(s !== 'near' ? { sort: s } : {}) })}`;
+    `/search?${new URLSearchParams({ where, ...(near ? { near } : {}), date: d, type, ...(s !== 'near' ? { sort: s } : {}) })}`;
 
   return (
     <>
       <SiteHeader />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-        <div className="card"><SearchForm where={where} date={date} type={type} today={today} compact /></div>
+        <div className="card"><SearchForm where={where} near={near} date={date} type={type} today={today} compact /></div>
 
         {error ? (
           <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-red-800">{error}</p>
@@ -62,7 +63,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h1 className="text-2xl">
-                {JOB_CATEGORIES[type as keyof typeof JOB_CATEGORIES]} near {place!.label} · {formatLongDay(`${date}T12:00:00Z`)}
+                {JOB_CATEGORIES[type as keyof typeof JOB_CATEGORIES]} near {place!.label === 'your location' ? 'you' : place!.label} · {formatLongDay(`${date}T12:00:00Z`)}
               </h1>
               <div className="flex gap-3 text-sm">
                 {date > today && <Link className="underline" href={qs(addDays(date, -1))}>← Earlier day</Link>}
@@ -81,10 +82,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               <div id="waitlist" className="card space-y-3 border-brand">
                 <h2 className="font-display text-xl uppercase tracking-wide">Text me if something opens up</h2>
                 <p className="text-sm text-slate-600">
-                  Shops often free up time during the day. We&apos;ll text you once if a shop near {where} opens time for
+                  Shops often free up time during the day. We&apos;ll text you once if a shop near {place.label === 'your location' ? 'you' : place.label} opens time for
                   {' '}{JOB_CATEGORIES[type].toLowerCase()} on {formatLongDay(`${date}T12:00:00Z`)}.
                 </p>
-                <ActionForm action={joinWaitlist.bind(null, where, date, type)} submitLabel="Join the waitlist" pendingLabel="Adding…">
+                <ActionForm action={joinWaitlist.bind(null, where, near, date, type)} submitLabel="Join the waitlist" pendingLabel="Adding…">
                   <label className="block">
                     <span className="label">Mobile number</span>
                     <input className="input" name="phone" type="tel" inputMode="tel" autoComplete="tel" required />
@@ -155,6 +156,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             </ul>
           </>
         )}
+        <p className="text-xs text-slate-500">Locations from © <a className="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p>
       </main>
     </>
   );

@@ -3,11 +3,11 @@
 A web marketplace where Halifax-area auto repair shops post open bay time and drivers book it
 online. Shops owe $4.99 per completed booking. **No money moves through the app**: drivers pay the
 shop directly, and the owner bills shops outside the app using the admin monthly reports.
-Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio, Resend and
-Mapbox are optional add-ons.
+Stack: Next.js (App Router) and Postgres on Railway, deployed from GitHub; Twilio and Resend are
+optional add-ons. Locations need no key (OpenStreetMap; see "Locations").
 
-**Build status:** all of v1 from the handover (build order steps 1–9) is in place. Texts, emails
-and street-level geocoding switch on when their keys are set (see below); until
+**Build status:** all of v1 from the handover (build order steps 1–9) is in place. Texts and
+emails switch on when their keys are set (see below); until
 then the product runs fully, with messages logged in the admin panel instead of sent.
 
 ## What's where
@@ -34,7 +34,6 @@ $CRON_SECRET` triggers them from outside if you ever need to.
 | `DEMO_DATA` | optional | `on` always loads demo shops; `off` never does. Unset: demo loads while there are no real active shops, until an admin removes it. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | for real texts | `TWILIO_FROM` is the Canadian number (+1902…) or a Messaging Service SID (MG…). Point the number's incoming-message webhook at `https://<domain>/api/twilio/inbound` for feedback replies. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | for real emails | `EMAIL_FROM` like `Squeeze-In <hello@yourdomain.ca>` on a domain verified in Resend. |
-| `MAPBOX_TOKEN` | optional | Street-level geocoding of shop addresses. Without it, distances use postal-area centres. |
 | `REQUEST_EXPIRY_MINUTES` | optional | How long shops have to answer (default 60). |
 | `APP_URL` | optional | Public URL for links in texts. Defaults to Railway's public domain. |
 
@@ -90,6 +89,19 @@ time they accept a booking, and each new booking records the version the driver 
 
 Replying **C** and the inbox need the Twilio incoming-message webhook (see Railway variables). Without Twilio,
 every text above is recorded in Admin → Messages instead of sent.
+
+## Locations (no key needed)
+
+- **Drivers** search by postal code or area (instant, built-in postal-area centres), by street
+  address, or with **📍 Use my location** (the phone's position, rounded to about 100 m, passed as
+  `near=lat,lng`).
+- **Street addresses** (shops' and drivers') are looked up with OpenStreetMap's free Nominatim
+  service, limited to Nova Scotia, queued at one request a second and cached for a week
+  (`lib/geo.ts`). If it can't find an address, the postal-area centre is used.
+- **Existing shops** placed only by postal area are retried in the background, one shop a minute,
+  at most weekly each (`shops.location_source`, `location_checked_at`).
+- **Shop pages** show an OpenStreetMap map and Google / Apple Maps directions buttons.
+- `NOMINATIM_URL` (optional) points lookups at another Nominatim server.
 
 ## Job prices
 
