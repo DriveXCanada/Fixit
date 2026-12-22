@@ -9,7 +9,7 @@ import type { ShopNotification } from '@/lib/portal-data';
 type Data = { unread: number; items: ShopNotification[] };
 
 const ICON: Record<string, string> = {
-  request: '🔔', driver_text: '💬', answered: '✅', cancelled: '❌', suggested: '📅', expired: '⏰',
+  request: '🔔', driver_text: '💬', answered: '✅', cancelled: '❌', suggested: '📅', expired: '⏰', featured: '★', auto_completed: '🌙',
 };
 const SOUND_KEY = 'squeezein-sound';
 const POLL_MS = 15_000;

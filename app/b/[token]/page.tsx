@@ -6,7 +6,7 @@ import { SiteHeader } from '@/components/site-header';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
 import { bookingWhen, formatDateTime, formatTime, money, withHst, ymd } from '@/lib/time';
-import { answerUpdate, cancelBooking, takeSuggestedTime } from './actions';
+import { answerTimeChange, answerUpdate, cancelBooking, takeSuggestedTime } from './actions';
 
 export const metadata = { title: 'Your booking · Squeeze-In', robots: { index: false } };
 
@@ -27,18 +27,21 @@ type Update = {
 
 export default async function StatusPage({
   params, searchParams,
-}: { params: Promise<{ token: string }>; searchParams: Promise<{ sent?: string }> }) {
+}: { params: Promise<{ token: string }>; searchParams: Promise<{ sent?: string; moved?: string; kept?: string }> }) {
   const { token } = await params;
-  const { sent } = await searchParams;
+  const { sent, moved, kept } = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(token)) notFound();
   const b = await withRole('app_anon', null, async (db) => {
     const { rows } = await db.query<Status>('select * from public.get_booking_status($1)', [token]);
     return rows[0];
   });
   if (!b) notFound();
-  const [extras, updates] = await withRole('app_anon', null, async (db) => Promise.all([
+  const [extras, updates, change, cancelReason] = await withRole('app_anon', null, async (db) => Promise.all([
     db.query<Extras>('select * from public.booking_extras($1)', [token]).then((r) => r.rows[0]),
     db.query<Update>('select * from public.booking_updates_for_token($1)', [token]).then((r) => r.rows),
+    db.query<{ id: string; new_start_at: Date; new_end_at: Date; new_dropoff_until: Date | null; note: string | null }>(
+      'select * from public.open_time_change_for_token($1)', [token]).then((r) => r.rows[0] ?? null),
+    db.query<{ r: string | null }>('select public.cancel_reason_for_token($1) as r', [token]).then((r) => r.rows[0]?.r ?? null),
   ]));
   const suggested = (extras.alt_times ?? []).filter((t) => new Date(t) > new Date());
 
@@ -57,6 +60,7 @@ export default async function StatusPage({
   };
   const [title, tone] = headline[pending ? 'pending' : b.status === 'pending' ? 'expired' : b.status] ?? ['Booking', ''];
   const heading = b.status === 'cancelled' && extras.cancelled_by === 'driver' ? 'You cancelled this booking'
+    : b.status === 'cancelled' && extras.cancelled_by === 'shop' ? 'The shop cancelled this booking'
     : b.status === 'declined' && extras.rebooked_token ? 'Moved to another time' : title;
 
   return (
@@ -73,6 +77,31 @@ export default async function StatusPage({
             </p>
           )}
         </div>
+        {(moved || kept) && b.status === 'confirmed' && !change && (
+          <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-green-900">
+            {moved ? 'Done. Your booking has moved to the new time below. The shop has been told.' : 'Got it. You keep your original time. The shop has been told.'}
+          </p>
+        )}
+        {cancelReason && b.status === 'cancelled' && (
+          <div className="card space-y-2">
+            <p>Their note: &ldquo;{cancelReason}&rdquo;</p>
+            <p className="text-sm">Sorry about that. Questions? <a className="underline" href={`tel:${b.shop_phone}`}>Call {formatPhone(b.shop_phone)}</a>.</p>
+            <Link href={again} className="btn btn-primary">Find another time</Link>
+          </div>
+        )}
+        {change && (
+          <section className="card space-y-3 border-brand ring-2 ring-brand-tint">
+            <h2 className="font-display text-xl uppercase tracking-wide">The shop asks to move your booking</h2>
+            <p>From <strong>{when}</strong></p>
+            <p>To <strong>{bookingWhen({ is_dropoff: b.is_dropoff, start_at: change.new_start_at, end_at: change.new_end_at, dropoff_until: change.new_dropoff_until })}</strong></p>
+            {change.note && <p className="text-slate-700">&ldquo;{change.note}&rdquo;</p>}
+            <div className="flex flex-wrap gap-2">
+              <ActionForm action={answerTimeChange.bind(null, token, change.id, true)} submitLabel="Accept the new time" pendingLabel="Saving…" className="space-y-2" />
+              <ActionForm action={answerTimeChange.bind(null, token, change.id, false)} submitLabel="Keep my original time" variant="secondary" pendingLabel="Saving…" className="space-y-2" />
+            </div>
+            <p className="text-xs text-slate-500">You can also reply YES or NO to our text. If you don&apos;t answer, your original time stays.</p>
+          </section>
+        )}
         {extras.ready_at && ['confirmed', 'completed'].includes(b.status) && (
           <div role="status" className="rounded-lg bg-green-600 px-4 py-4 text-white">
             <p className="font-display text-2xl uppercase tracking-wide">Your car is ready</p>

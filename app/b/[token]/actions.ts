@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import type { ActionResult } from '@/lib/action-result';
 import { withRole } from '@/lib/db';
-import { notifyDriverCancelled, notifyTookSuggestedTime, notifyUpdateAnswered } from '@/lib/notify';
+import { notifyDriverCancelled, notifyTimeChangeAnswered, notifyTookSuggestedTime, notifyUpdateAnswered } from '@/lib/notify';
 
 // Driver actions from the status link. The secret token in the link is the
 // driver's only key; each database function checks it.
@@ -63,4 +63,19 @@ export async function answerUpdate(token: string, updateId: string, response: 'a
   await notifyUpdateAnswered(bookingId, response);
   revalidatePath(`/b/${token}`);
   return { message: response === 'approved' ? 'Thanks. The shop has been told to go ahead.' : 'Thanks. The shop has been told not to go ahead.' };
+}
+
+export async function answerTimeChange(token: string, changeId: string, accept: boolean): Promise<ActionResult> {
+  if (!TOKEN.test(token) || !TOKEN.test(changeId)) return { error: 'Not found.' };
+  // The change must belong to this link's booking.
+  const ok = await withRole('app_anon', null, async (db) =>
+    (await db.query('select 1 from public.open_time_change_for_token($1) where id = $2', [token, changeId])).rowCount);
+  if (!ok) return { error: 'This has already been answered or has expired.' };
+  try {
+    await withRole('app_service', null, (db) => db.query('select public.answer_time_change($1, $2, $3)', [changeId, accept, 'link']));
+  } catch {
+    return { error: 'This has already been answered or has expired.' };
+  }
+  await notifyTimeChangeAnswered(changeId);
+  redirect(`/b/${token}?${accept ? 'moved' : 'kept'}=1`);
 }

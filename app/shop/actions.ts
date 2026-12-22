@@ -23,7 +23,7 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopUpdate } from '@/lib/notify';
+import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangeProposed } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 import { TERMS_VERSION } from '@/lib/terms';
 import { clock, parsePrice } from '@/lib/time';
@@ -649,4 +649,70 @@ export async function setDropoffDay(date: string, mode: 'close' | 'weekly'): Pro
   }
   revalidatePath('/shop/dropoffs');
   return {};
+}
+
+/** Shop cancels an accepted booking; the driver is texted the reason. */
+export async function cancelBookingByShop(bookingId: string, form: FormData): Promise<ActionResult> {
+  const { user } = await portal();
+  const reason = str(form, 'reason');
+  if (!reason) return { error: "Tell the driver why you're cancelling." };
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.cancel_booking_by_shop($1, $2)', [bookingId, reason]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  await notifyShopCancelled(bookingId, reason);
+  revalidatePath('/shop', 'layout');
+  return { message: 'Cancelled. The driver has been texted.' };
+}
+
+/** Shop asks the driver to move a booking (new date and time, or a new day for a drop-off). */
+export async function proposeNewTime(bookingId: string, form: FormData): Promise<ActionResult> {
+  const { user } = await portal();
+  const date = str(form, 'date');
+  const time = str(form, 'time') || '12:00';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !TIME_RE.test(time)) return { error: 'Pick the new date and time.' };
+  let id: string;
+  try {
+    id = await withRole('app_authenticated', user.id, async (db) =>
+      (await db.query<{ id: string }>(
+        `select public.propose_time_change($1, ($2::date + $3::time) at time zone 'America/Halifax', $4) as id`,
+        [bookingId, date, time, str(form, 'note') || null])).rows[0].id);
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  await notifyTimeChangeProposed(id);
+  revalidatePath('/shop/bookings');
+  return { message: "Sent. The driver has been texted; the booking changes only if they accept." };
+}
+
+export async function withdrawTimeChange(changeId: string): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.withdraw_time_change($1)', [changeId]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop/bookings');
+  return { message: 'Withdrawn. The booking keeps its original time.' };
+}
+
+/** Done (even early in the day): mark completed and, unless already done, text the driver it's ready. */
+export async function finishBooking(bookingId: string): Promise<ActionResult> {
+  const { user } = await portal();
+  let texted = false;
+  try {
+    texted = await withRole('app_authenticated', user.id, async (db) => {
+      const ready = (await db.query<{ ready_at: Date | null }>('select ready_at from public.shop_booking_inbox where id = $1', [bookingId])).rows[0];
+      if (!ready) throw Object.assign(new Error('booking not found'), { code: 'P0002' });
+      if (!ready.ready_at) await db.query('select public.mark_booking_ready($1)', [bookingId]);
+      await db.query('select public.mark_booking_outcome($1, $2)', [bookingId, 'completed']);
+      return !ready.ready_at;
+    });
+  } catch (err) {
+    return { error: bookingError(err) };
+  }
+  if (texted) await notifyReady(bookingId);
+  revalidatePath('/shop', 'layout');
+  return { message: texted ? "Marked completed. The driver has been texted that it's ready." : 'Marked completed.' };
 }

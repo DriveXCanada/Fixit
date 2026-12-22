@@ -66,10 +66,11 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           <h2 className="font-semibold">In the shop now, or to mark</h2>
           <p className="text-sm text-slate-600">
             Text the driver when their car is ready, send updates or photos, then mark each one. Completed bookings are
-            billed $4.99. No-shows are not billed.
+            billed $4.99. No-shows are not billed. Anything not marked by 10pm is marked completed automatically
+            (you can still change it to no-show for 3 days).
           </p>
           {needs.map((r) => (
-            <article key={r.id} className="card space-y-2 border-blue-200">
+            <article key={r.id} data-booking={r.id} className="card space-y-2 border-blue-200">
               <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.job_name} · {bookingWhenShort(r)}</p>
               <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
               <Contact r={r} />
@@ -90,7 +91,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         <h2 className="font-semibold">Upcoming</h2>
         {upcoming.length === 0 && <p className="text-sm text-slate-600">No upcoming bookings.</p>}
         {upcoming.map((r) => (
-          <article key={r.id} className={`card space-y-1 ${r.id === accepted ? 'border-green-400 ring-2 ring-green-200' : ''}`}>
+          <article key={r.id} data-booking={r.id} className={`card space-y-1 ${r.id === accepted ? 'border-green-400 ring-2 ring-green-200' : ''}`}>
             <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.is_dropoff ? bookingWhenShort(r) : `${formatDateTime(r.start_at)}–${formatTime(r.end_at)}`} · {r.job_name}</p>
             <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
             <Contact r={r} />
@@ -105,12 +106,22 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         {history.length === 0 && <p className="text-sm text-slate-600">Nothing yet.</p>}
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {history.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-              <span>{r.is_dropoff ? 'Drop-off ' : ''}{formatDateTime(r.start_at)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}</span>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                r.status === 'completed' ? 'bg-green-100 text-green-800'
-                : r.status === 'no_show' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>
-                {r.status === 'cancelled' && r.cancelled_by === 'driver' ? 'Cancelled by driver' : STATUS[r.status] ?? r.status}
+            <li key={r.id} data-booking={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+              <span>{r.is_dropoff ? 'Drop-off ' : ''}{formatDateTime(r.start_at)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}
+                {r.cancel_reason && <span className="block text-xs text-slate-500">Your note: &ldquo;{r.cancel_reason}&rdquo;</span>}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                {r.status === 'completed' && r.auto_completed_at && Date.now() - new Date(r.auto_completed_at).getTime() < 3 * 86400000 && (
+                  <ActionForm action={markOutcome.bind(null, r.id, 'no_show')} submitLabel="Change to no-show"
+                              variant="secondary" pendingLabel="…" className="space-y-1" />
+                )}
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  r.status === 'completed' ? 'bg-green-100 text-green-800'
+                  : r.status === 'no_show' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>
+                  {r.status === 'cancelled' && r.cancelled_by === 'driver' ? 'Cancelled by driver'
+                    : r.status === 'cancelled' && r.cancelled_by === 'shop' ? 'Cancelled by you'
+                    : r.status === 'completed' && r.auto_completed_at ? 'Completed (auto, 10pm)'
+                    : STATUS[r.status] ?? r.status}
+                </span>
               </span>
             </li>
           ))}

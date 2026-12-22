@@ -4,7 +4,7 @@ import { subscribeSeasonAlerts } from '@/lib/alerts';
 import { withRole } from '@/lib/db';
 import { classifyServed } from '@/lib/feedback';
 import { normalizePhone } from '@/lib/format';
-import { autoReplyToText, notifyDriverCancelled, notifyShopOfDriverText } from '@/lib/notify';
+import { autoReplyToText, notifyDriverCancelled, notifyShopOfDriverText, notifyTimeChangeAnswered } from '@/lib/notify';
 
 // Twilio "A message comes in" webhook: point the number's messaging webhook
 // at https://<domain>/api/twilio/inbound (HTTP POST).
@@ -49,7 +49,7 @@ function validSignature(url: string, params: URLSearchParams, signature: string 
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-type Kind = 'cancel' | 'stop' | 'feedback' | 'question' | 'other' | 'alerts';
+type Kind = 'cancel' | 'stop' | 'feedback' | 'question' | 'other' | 'alerts' | 'reschedule';
 
 async function record(from: string, body: string, kind: Kind, bookingId: string | null, sid: string | null): Promise<string> {
   return withRole('app_service', null, async (db) =>
@@ -169,6 +169,29 @@ export async function POST(req: Request) {
     await record(from, body, 'alerts', null, sid);
     return twiml("Squeeze-In: you're on the tire season list. We'll text you in spring and fall when shops open " +
       'tire swap times. Reply STOP to opt out.');
+  }
+  const yesNo = body.match(/^(yes|y|ok|no|n)[.!]?$/i);
+  if (yesNo) {
+    // An answer to the shop's request to move a booking (the newest open one for this number).
+    const change = await withRole('app_service', null, async (db) =>
+      (await db.query<{ id: string; booking_id: string }>(
+        `select t.id, t.booking_id from public.booking_time_changes t
+           join public.bookings b on b.id = t.booking_id
+           join public.booking_contacts c on c.booking_id = b.id
+          where c.customer_phone = $1 and t.status = 'proposed' and t.expires_at > now() and b.status = 'confirmed'
+          order by t.created_at desc limit 1`, [from])).rows[0]);
+    if (change) {
+      const accept = /^(yes|y|ok)/i.test(yesNo[1]);
+      await record(from, body, 'reschedule', change.booking_id, sid);
+      try {
+        await withRole('app_service', null, (db) => db.query('select public.answer_time_change($1, $2, $3)', [change.id, accept, 'sms']));
+        await notifyTimeChangeAnswered(change.id);  // texts the driver the confirmation
+      } catch (err) {
+        console.error('sms time change answer failed', err);
+        return twiml('Squeeze-In: that change is no longer open. Please call the shop.');
+      }
+      return twiml();
+    }
   }
   if (/^(start|unstop|help|info|yes)$/i.test(body) && !(await feedbackBooking(from))) {
     // Twilio answers START / HELP itself.

@@ -9,7 +9,8 @@ export const metadata = { title: 'Featured shops · Squeeze-In admin' };
 
 type Row = { id: string; shop_name: string; city: string; month: string; half: string; price_cents: number; status: string; requested_at: Date };
 
-export default async function AdminFeatured() {
+export default async function AdminFeatured({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
+  const { done } = await searchParams;
   const admin = await requireAdmin();
   const months = [0, 1, 2, 3].map((i) => `${monthKey(i)}-01`);
   const rows = await withRole('app_authenticated', admin.id, async (db) =>
@@ -31,6 +32,12 @@ export default async function AdminFeatured() {
         </p>
       </div>
 
+      {done && (
+        <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-green-900">
+          {done === 'approve' ? "Approved. It is on that month's bill, and the shop has been told."
+            : done === 'decline' ? 'Declined. The shop has been told.' : 'Cancelled and taken off the bill. The shop has been told.'}
+        </p>
+      )}
       <section className="space-y-3">
         <h2 className="font-display text-xl uppercase tracking-wide">Waiting for you ({pending.length})</h2>
         {pending.length === 0 && <p className="text-sm text-slate-600">No requests waiting.</p>}

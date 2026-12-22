@@ -374,3 +374,57 @@ export async function notifyFeaturedDecided(id: string, decision: 'approve' | 'd
     `${title}\n\nDetails: ${appUrl()}/shop/featured`,
     { kind: `featured_${decision}`, logOnly: f.slug.startsWith('demo-') });
 }
+
+/** The shop cancelled an accepted booking: text the driver with the reason. */
+export async function notifyShopCancelled(bookingId: string, reason: string): Promise<void> {
+  const b = await load(bookingId);
+  if (!b) return;
+  await sendSms(b.customer_phone,
+    `Squeeze-In: sorry, ${b.shop_name} had to cancel your ${b.job_name} on ${bookingWhenShort(b)}. ` +
+      `Their note: "${reason.slice(0, 160)}". Questions? Call them at ${b.shop_phone}. Find another time: ${appUrl()}/search`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: 'shop_cancelled' });
+}
+
+type ChangeInfo = { id: string; booking_id: string; new_start_at: Date; new_end_at: Date; new_dropoff_until: Date | null; note: string | null; status: string };
+async function loadChange(id: string): Promise<ChangeInfo | null> {
+  return withRole('app_service', null, async (db) =>
+    (await db.query<ChangeInfo>(
+      'select id, booking_id, new_start_at, new_end_at, new_dropoff_until, note, status from public.booking_time_changes where id = $1', [id])).rows[0] ?? null);
+}
+const proposedWhen = (b: BookingInfo, c: ChangeInfo) =>
+  bookingWhenShort({ ...b, start_at: c.new_start_at, end_at: c.new_end_at, dropoff_until: c.new_dropoff_until });
+
+/** The shop asked to move a booking: ask the driver (link, or reply YES / NO). */
+export async function notifyTimeChangeProposed(changeId: string): Promise<void> {
+  const c = await loadChange(changeId);
+  const b = c && await load(c.booking_id);
+  if (!c || !b) return;
+  await sendSms(b.customer_phone,
+    `Squeeze-In: ${b.shop_name} asks to move your ${b.job_name} from ${bookingWhenShort(b)} to ${proposedWhen(b, c)}.` +
+      `${c.note ? ` "${c.note.slice(0, 120)}"` : ''} Reply YES to accept or NO to keep your time, or answer here: ${statusUrl(b)}`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: 'time_change_proposed' });
+}
+
+/** The driver answered a time change: tell the shop (bell, and text if it wants answers by text) and confirm to the driver. */
+export async function notifyTimeChangeAnswered(changeId: string): Promise<void> {
+  const c = await loadChange(changeId);
+  const b = c && await load(c.booking_id);
+  if (!c || !b) return;
+  const accepted = c.status === 'accepted';
+  const title = accepted
+    ? `${b.customer_name} accepted the new time: ${b.job_name}, now ${bookingWhenShort(b)}`
+    : `${b.customer_name} kept the original time: ${b.job_name}, ${bookingWhenShort(b)}`;
+  await toShop(b, 'answered', title, '/shop/bookings', { text: `Squeeze-In: ${title}. ${appUrl()}/shop/bookings`, kind: 'shop_time_change_answered' });
+  await sendSms(b.customer_phone,
+    accepted
+      ? `Squeeze-In: done. Your ${b.job_name} at ${b.shop_name} is now ${bookingWhenShort(b)}. ${statusUrl(b)}`
+      : `Squeeze-In: got it. Your ${b.job_name} at ${b.shop_name} stays at ${bookingWhenShort(b)}. The shop has been told.`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: accepted ? 'time_change_accepted' : 'time_change_declined' });
+}
+
+/** 10pm: unmarked bookings were completed automatically. */
+export async function notifyAutoCompleted(shopId: string, n: number): Promise<void> {
+  await withRole('app_service', null, (db) =>
+    db.query(`insert into public.shop_notifications (shop_id, kind, title, link) values ($1, 'auto_completed', $2, '/shop/bookings')`,
+      [shopId, `${n} booking${n === 1 ? ' was' : 's were'} marked completed automatically at 10pm. If a driver didn't show, change it to No-show within 3 days.`]));
+}

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { dbErrorMessage, type ActionResult } from '@/lib/action-result';
 import { requireAdmin } from '@/lib/admin';
 import { withRole } from '@/lib/db';
@@ -97,5 +98,6 @@ export async function decideFeatured(id: string, decision: 'approve' | 'decline'
     return { error: dbErrorMessage(err) };
   }
   await notifyFeaturedDecided(id, decision);
-  return done(decision === 'approve' ? "Approved. It is on that month's bill." : decision === 'decline' ? 'Declined.' : 'Cancelled and taken off the bill.');
+  revalidatePath('/admin', 'layout');
+  redirect(`/admin/featured?done=${decision}`);
 }

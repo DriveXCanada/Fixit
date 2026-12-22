@@ -4,7 +4,7 @@ import { withRole } from '@/lib/db';
 import { JOB_CATEGORIES, type JobCategory } from '@/lib/format';
 import { geocodeShop } from '@/lib/geo';
 import { sendSms } from '@/lib/messaging';
-import { notifyExpired, notifyFeedbackRequest, notifyReminder } from '@/lib/notify';
+import { notifyAutoCompleted, notifyExpired, notifyFeedbackRequest, notifyReminder } from '@/lib/notify';
 import { searchOpenings } from '@/lib/public-data';
 import { formatLongDay } from '@/lib/time';
 
@@ -128,6 +128,14 @@ async function refineShopLocations(): Promise<number> {
   return point?.precise ? 1 : 0;
 }
 
+/** From 10pm Halifax time: accepted bookings nobody marked become completed (the shop can switch to no-show for 3 days). */
+export async function autoComplete(): Promise<number> {
+  const rows = await withRole('app_service', null, async (db) =>
+    (await db.query<{ shop_id: string; n: number }>('select shop_id, n from public.auto_complete_bookings()')).rows);
+  for (const r of rows) await notifyAutoCompleted(r.shop_id, r.n);
+  return rows.reduce((a, r) => a + r.n, 0);
+}
+
 export async function runScheduledJobs(): Promise<Record<string, number> | null> {
   if (running) return null;
   running = true;
@@ -137,6 +145,7 @@ export async function runScheduledJobs(): Promise<Record<string, number> | null>
       feedbackTexts: await sendFeedbackRequests(),
       reminders: await sendReminders(),
       waitlist: await checkWaitlist(),
+      autoCompleted: await autoComplete(),
       locations: await refineShopLocations().catch((err) => { console.error('location refine failed', err); return 0; }),
     };
   } finally {

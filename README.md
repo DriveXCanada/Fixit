@@ -91,6 +91,26 @@ time they accept a booking, and each new booking records the version the driver 
 Replying **C** and the inbox need the Twilio incoming-message webhook (see Railway variables). Without Twilio,
 every text above is recorded in Admin → Messages instead of sent.
 
+## Shop booking tools: cancel, move, done early, 10pm auto-complete
+
+On an accepted booking (portal → Bookings):
+
+- **Cancel booking:** the shop gives a reason, which is texted to the driver (with the shop's phone
+  and a link to find another time). Cancelled bookings aren't billed, and the shop stops seeing the
+  driver's contact details (the privacy rule only shows contact for confirmed / completed / no-show).
+- **Change the time:** the shop picks a new date and time (for a drop-off, a new day; that day's
+  drop-off window and pickup time are used). The driver gets a text and accepts or keeps their time
+  on their booking page, or by replying **YES** / **NO**. Nothing changes until they accept; if they
+  don't answer before either time arrives, the original stands. The shop sees "waiting for the
+  driver" and can withdraw it. When accepted, reminders are re-sent for the new time.
+- **Done (even early):** any time on the appointment day, **✓ Done: mark completed & text the
+  driver** marks it completed and sends the "your car is ready" text. "Car's ready" alone also works
+  any time that day.
+- **10pm auto-complete:** from 10pm Halifax time, accepted bookings that started and weren't marked
+  become **completed** (billed). Earlier days that were never marked are completed too. The shop gets
+  a bell note and, for 3 days, a **Change to no-show** button on those bookings (`auto_complete_bookings`,
+  `auto_completed_at`).
+
 ## Locations (no key needed)
 
 - **Drivers** search by postal code or area (instant, built-in postal-area centres), by street

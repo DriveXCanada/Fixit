@@ -29,6 +29,12 @@ export type InboxRow = {
   cancelled_by: string | null;
   alt_times: Date[];
   rebooked_from: string | null;
+  cancel_reason: string | null;
+  auto_completed_at: Date | null;
+  change_id: string | null;
+  change_start_at: Date | null;
+  change_end_at: Date | null;
+  is_today_or_past: boolean;
 };
 
 export type ShopUpdate = {
@@ -58,7 +64,9 @@ export async function inbox(userId: string, shopId: string, where: string, order
       `select id, job_name, status, start_at, end_at, requested_at, expires_at, vehicle_year, vehicle_make,
               vehicle_model, problem, responded_at, completed_at, no_show_at, needs_outcome, contact_visible,
               customer_name, customer_phone, customer_email, is_dropoff, dropoff_until,
-              job_id, call_first, ready_at, cancelled_by, alt_times, rebooked_from
+              job_id, call_first, ready_at, cancelled_by, alt_times, rebooked_from,
+              cancel_reason, auto_completed_at, change_id, change_start_at, change_end_at,
+              (start_at at time zone 'America/Halifax')::date <= (now() at time zone 'America/Halifax')::date as is_today_or_past
          from public.shop_booking_inbox
         where shop_id = $1 and (${where})
         order by ${order}`,

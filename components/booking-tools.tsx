@@ -1,11 +1,13 @@
 import { ActionForm } from '@/components/action-form';
 import type { DriverText, InboxRow, ShopUpdate } from '@/lib/portal-data';
-import { formatDateTime, formatTime, money, withHst } from '@/lib/time';
-import { markReady, sendUpdate } from '@/app/shop/actions';
+import { bookingWhenShort, formatDateTime, formatTime, money, withHst, ymd } from '@/lib/time';
+import { cancelBookingByShop, finishBooking, markReady, proposeNewTime, sendUpdate, withdrawTimeChange } from '@/app/shop/actions';
 
 /** Shop tools on an accepted booking: "car's ready", and updates with photos / approval. */
 export function BookingTools({ r, updates, texts = [] }: { r: InboxRow; updates: ShopUpdate[]; texts?: DriverText[] }) {
-  const started = new Date(r.start_at) <= new Date();
+  const today = r.is_today_or_past;
+  const notStarted = new Date(r.dropoff_until ?? r.start_at) > new Date();
+  const halifaxTime = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return (
     <div className="space-y-3 border-t border-slate-200 pt-3">
       {texts.length > 0 && (
@@ -49,14 +51,67 @@ export function BookingTools({ r, updates, texts = [] }: { r: InboxRow; updates:
           ))}
         </ul>
       )}
+      {r.change_id && r.change_start_at && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <span>⏳ You asked to move this to <strong>{bookingWhenShort({ is_dropoff: r.is_dropoff, start_at: r.change_start_at, end_at: r.change_end_at!, dropoff_until: null })}</strong>. Waiting for the driver; until they accept, the original time stands.</span>
+          <ActionForm action={withdrawTimeChange.bind(null, r.change_id)} submitLabel="Withdraw" variant="secondary" pendingLabel="…" className="space-y-1" />
+        </div>
+      )}
       <div className="flex flex-wrap items-start gap-2">
         {r.ready_at ? (
           <p className="rounded-md bg-green-50 px-3 py-2 text-sm font-semibold text-green-800">✓ Driver told it&apos;s ready ({formatTime(r.ready_at)})</p>
-        ) : started ? (
+        ) : today ? (
           <ActionForm action={markReady.bind(null, r.id)} submitLabel="Car's ready: text the driver"
-                      pendingLabel="Texting…" className="space-y-2" />
+                      variant="secondary" pendingLabel="Texting…" className="space-y-2" />
         ) : null}
+        {today && !r.needs_outcome && (
+          <ActionForm action={finishBooking.bind(null, r.id)}
+                      submitLabel={r.ready_at ? '✓ Done: mark completed' : "✓ Done: mark completed & text the driver"}
+                      pendingLabel="Saving…" className="space-y-2" />
+        )}
       </div>
+      {notStarted && (
+        <div className="flex flex-wrap gap-2">
+          <details className="group">
+            <summary className="btn btn-secondary inline-flex cursor-pointer list-none text-sm [&::-webkit-details-marker]:hidden">
+              {r.change_id ? 'Suggest a different time' : 'Change the time'}
+            </summary>
+            <ActionForm action={proposeNewTime.bind(null, r.id)} submitLabel="Ask the driver" pendingLabel="Sending…" className="mt-3 space-y-3">
+              <p className="text-sm text-slate-600">
+                The driver gets a text and can accept (link or reply YES) or keep their time (reply NO). Nothing changes until they accept.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="label">{r.is_dropoff ? 'New drop-off day' : 'New date'}</span>
+                  <input className="input" type="date" name="date" min={ymd()} defaultValue={ymd(r.start_at)} required />
+                </label>
+                {!r.is_dropoff && (
+                  <label className="block">
+                    <span className="label">New start time</span>
+                    <input className="input" type="time" name="time" step={900} defaultValue={halifaxTime.format(new Date(r.start_at))} required />
+                  </label>
+                )}
+              </div>
+              <label className="block">
+                <span className="label">Note to the driver <span className="font-normal text-slate-500">(optional)</span></span>
+                <input className="input" name="note" maxLength={300} placeholder="e.g. Your part arrives Thursday" />
+              </label>
+            </ActionForm>
+          </details>
+          <details className="group">
+            <summary className="btn btn-secondary inline-flex cursor-pointer list-none text-sm text-red-700 [&::-webkit-details-marker]:hidden">
+              Cancel booking
+            </summary>
+            <ActionForm action={cancelBookingByShop.bind(null, r.id)} submitLabel="Cancel and text the driver" pendingLabel="Cancelling…" className="mt-3 space-y-3">
+              <label className="block">
+                <span className="label">Why? (sent to the driver)</span>
+                <input className="input" name="reason" maxLength={300} required placeholder="e.g. Our hoist is down today, sorry" />
+              </label>
+              <p className="text-xs text-slate-500">Cancelled bookings aren&apos;t billed. Once cancelled you won&apos;t see the driver&apos;s details any more.</p>
+            </ActionForm>
+          </details>
+        </div>
+      )}
       <details className="group">
         <summary className="btn btn-secondary inline-flex cursor-pointer list-none text-sm [&::-webkit-details-marker]:hidden">
           Send the driver an update or photos
