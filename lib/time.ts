@@ -63,10 +63,22 @@ export function money(cents: number): string {
   return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(cents / 100);
 }
 
-/** "$79.99 + tax" or "From $79.99 + tax"; null when the shop hasn't set a price. */
+/**
+ * Nova Scotia HST (14% since April 1, 2025). Shops enter prices before tax;
+ * drivers see them with HST included. Change here if the rate changes.
+ */
+export const HST_RATE = 0.14;
+export const HST_LABEL = `${Math.round(HST_RATE * 100)}% HST`;
+
+/** A before-tax amount with HST added, to the cent. */
+export function withHst(cents: number): number {
+  return Math.round(cents * (1 + HST_RATE));
+}
+
+/** "$91.19 incl. HST" or "From $91.19 incl. HST" (from a $79.99 before-tax price); null when unpriced. */
 export function priceText(cents: number | null | undefined, isFrom = false): string | null {
   if (cents == null) return null;
-  return `${isFrom ? 'From ' : ''}${money(cents)} + tax`;
+  return `${isFrom ? 'From ' : ''}${money(withHst(cents))} incl. HST`;
 }
 
 /** "79.99", "$79.99", "80" → cents. "" → null (no price). NaN when it isn't a price. */

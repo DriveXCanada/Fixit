@@ -94,7 +94,7 @@ export default async function ShopPage({
 
         <section>
           <h2 className="mb-2 font-semibold">Services &amp; prices</h2>
-          <p className="mb-2 text-xs text-slate-500">Prices are set by the shop, before tax. You pay the shop directly.</p>
+          <p className="mb-2 text-xs text-slate-500">Prices include 14% HST and are set by the shop. You pay the shop directly.</p>
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {jobs.map((j) => (
               <li key={j.id} className="flex justify-between px-4 py-2 text-sm">

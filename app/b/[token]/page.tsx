@@ -5,7 +5,7 @@ import { AutoRefresh, Countdown } from '@/components/live';
 import { SiteHeader } from '@/components/site-header';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { bookingWhen, formatDateTime, formatTime, money, ymd } from '@/lib/time';
+import { bookingWhen, formatDateTime, formatTime, money, withHst, ymd } from '@/lib/time';
 import { answerUpdate, cancelBooking, takeSuggestedTime } from './actions';
 
 export const metadata = { title: 'Your booking · Squeeze-In', robots: { index: false } };
@@ -116,7 +116,7 @@ export default async function StatusPage({
                     ))}
                   </div>
                 )}
-                {u.price_cents != null && <p className="font-semibold">Extra cost: {money(u.price_cents)} + tax</p>}
+                {u.price_cents != null && <p className="font-semibold">Extra cost: {money(withHst(u.price_cents))} incl. HST <span className="font-normal text-slate-500">({money(u.price_cents)} + HST)</span></p>}
                 {u.needs_approval && !u.response && (
                   <div className="flex flex-wrap gap-2">
                     <ActionForm action={answerUpdate.bind(null, token, u.id, 'approved')} submitLabel="Yes, go ahead"

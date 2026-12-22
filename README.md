@@ -108,7 +108,7 @@ every text above is recorded in Admin → Messages instead of sent.
 
 Shops can add an optional pre-tax price to each job (`jobs.price_cents`), as a set price or a
 starting price (`price_is_from`, shown as "From $…"). Prices show in search results, on the shop
-page and on the booking form, as "$79.99 + tax"; unpriced jobs say "Price on request". Search
+page and on the booking form **with 14% Nova Scotia HST included** (a $79.99 price shows as "$91.19 incl. HST"; rate in `HST_RATE`, `lib/time.ts`); unpriced jobs say "Price on request". Search
 can sort by **Lowest price** (unpriced shops last). The app takes no payment: drivers pay the shop.
 
 ## Drop-off appointments

@@ -42,7 +42,7 @@ export const DRIVER_TERMS: TermsSection[] = [
   {
     heading: '5. Your part',
     body: [
-      'Give accurate details, turn up for bookings the shop accepts (or tell the shop if you can\'t), and don\'t make requests you don\'t intend to keep. Prices shown are the shop\'s own, before tax, and the final cost can differ.',
+      'Give accurate details, turn up for bookings the shop accepts (or tell the shop if you can\'t), and don\'t make requests you don\'t intend to keep. Prices shown are the shop\'s own, with HST included, and the final cost can differ.',
     ],
   },
   {

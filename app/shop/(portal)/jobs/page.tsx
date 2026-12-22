@@ -2,6 +2,7 @@ import { ActionForm } from '@/components/action-form';
 import { withRole } from '@/lib/db';
 import { JOB_CATEGORIES } from '@/lib/format';
 import { getPortalContext } from '@/lib/shop';
+import { priceText } from '@/lib/time';
 import { createJob, removeJob, updateJob } from '../../actions';
 
 export const metadata = { title: 'Jobs · Squeeze-In' };
@@ -41,6 +42,11 @@ function JobFields({ job, dropoffOn }: { job?: Job; dropoffOn: boolean }) {
           <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500">$</span>
           <input className="input pl-7" name="price" inputMode="decimal" placeholder="79.99"
                  defaultValue={job?.price_cents != null ? (job.price_cents / 100).toFixed(2) : ''} />
+        </span>
+        <span className="hint">
+          {job?.price_cents != null
+            ? <>Drivers see <strong>{priceText(job.price_cents, job.price_is_from)}</strong> (14% HST added for them).</>
+            : <>Drivers see it with 14% HST added, e.g. $79.99 shows as $91.19 incl. HST.</>}
         </span>
       </label>
       <label className="flex items-center gap-2 pb-2 text-sm">
@@ -83,7 +89,7 @@ export default async function JobsPage() {
         <h1 className="text-3xl">Jobs</h1>
         <p className="mt-1 text-sm text-slate-600">
           Drivers pick one of these when booking. The estimated time decides which start times fit
-          in your open blocks. Adding a pre-tax price is optional; priced jobs show it in search, and
+          in your open blocks. Adding a before-tax price is optional; drivers see it with HST included in search, and
           drivers can sort by lowest price.
         </p>
         <p className="mt-1 text-sm text-slate-600">

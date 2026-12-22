@@ -1,6 +1,6 @@
 import { ActionForm } from '@/components/action-form';
 import type { DriverText, InboxRow, ShopUpdate } from '@/lib/portal-data';
-import { formatDateTime, formatTime, money } from '@/lib/time';
+import { formatDateTime, formatTime, money, withHst } from '@/lib/time';
 import { markReady, sendUpdate } from '@/app/shop/actions';
 
 /** Shop tools on an accepted booking: "car's ready", and updates with photos / approval. */
@@ -37,7 +37,7 @@ export function BookingTools({ r, updates, texts = [] }: { r: InboxRow; updates:
                   ))}
                 </div>
               )}
-              {u.price_cents != null && <p className="mt-1">Extra: {money(u.price_cents)} + tax</p>}
+              {u.price_cents != null && <p className="mt-1">Extra: {money(u.price_cents)} + HST ({money(withHst(u.price_cents))} incl. HST, as the driver sees it)</p>}
               {u.needs_approval && (
                 <p className={`mt-1 font-semibold ${u.response === 'approved' ? 'text-green-700' : u.response === 'declined' ? 'text-red-700' : 'text-amber-700'}`}>
                   {u.response === 'approved' ? `✓ Driver approved at ${formatTime(u.responded_at!)}`
