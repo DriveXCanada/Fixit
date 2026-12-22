@@ -17,7 +17,7 @@ export default async function OverviewPage() {
   if (!shop) return null;
 
   const counts = await withRole('app_authenticated', user.id, async (db) => {
-    const { rows } = await db.query<{ jobs: number; blocks: number; completed: number; unmarked: number; today: number }>(
+    const { rows } = await db.query<{ jobs: number; blocks: number; completed: number; unmarked: number; today: number; featured_cents: number }>(
       `select
          (select count(*)::int from public.bookings
            where shop_id = $1 and status = 'completed'
@@ -29,6 +29,8 @@ export default async function OverviewPage() {
            where shop_id = $1 and status = 'confirmed'
              and (start_at at time zone 'America/Halifax')::date = (now() at time zone 'America/Halifax')::date) as today,
          (select count(*)::int from public.jobs where shop_id = $1 and active) as jobs,
+         coalesce((select price_cents from public.featured_slots where shop_id = $1 and status = 'approved'
+             and month = date_trunc('month', now() at time zone 'America/Halifax')::date), 0)::int as featured_cents,
          (select count(*)::int from public.availability_blocks
            where shop_id = $1
              and (repeat_weekly or date >= (now() at time zone 'America/Halifax')::date)) as blocks`,
@@ -96,9 +98,10 @@ export default async function OverviewPage() {
       <section className="grid gap-3 sm:grid-cols-2">
         <Link href="/shop/billing" className="card hover:border-slate-400">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">This month so far</p>
-          <p className="text-3xl font-bold">{money(counts.completed * 499)}</p>
+          <p className="text-3xl font-bold">{money(counts.completed * 499 + counts.featured_cents)}</p>
           <p className="text-sm text-slate-600">
-            {counts.completed} completed visit{counts.completed === 1 ? '' : 's'} × $4.99. Invoiced early next month, due 7 days after the invoice date.
+            {counts.completed} completed visit{counts.completed === 1 ? '' : 's'} × $4.99
+            {counts.featured_cents > 0 && <> + featured {money(counts.featured_cents)}</>}. Invoiced early next month, due 7 days after the invoice date.
             {counts.unmarked > 0 && <span className="font-semibold text-amber-700"> {counts.unmarked} still to mark.</span>}
           </p>
         </Link>

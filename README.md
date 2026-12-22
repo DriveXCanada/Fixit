@@ -151,6 +151,26 @@ $4.99 each, no-shows, no-shows the driver disputes, past bookings the shop hasn'
 declined, expired and total requests. Two CSV downloads: shop totals (one row per shop plus a
 total) and a booking list (one row per completed or no-show booking, no driver contact details).
 Shops see their own monthly totals under **Monthly totals** in the portal.
+Approved featured placements are added to the shop's row (Featured and Total columns, also in
+the CSV) and to the shop's own Monthly totals.
+
+## Featured shops
+
+Shops request a feature in the portal under **Get featured** (owner only, active shops only):
+**full month $79.99** (1st to the end) or **second half $49.99** (15th to the end), for this month
+or any of the next three. No proration: a full month approved on the 6th is still $79.99; the full
+month of the current month can only be requested until the 14th, after that only the second half.
+At most **5 approved per month** (both kinds count), enforced in the database
+(`request_featured`, `admin_decide_featured`); the price is set by the database, not the browser.
+
+You approve or decline under Admin → **Featured** (a badge shows waiting requests; you also get an
+email at `ADMIN_EMAIL`). The shop gets a bell notification and an email. Once approved, the charge
+is on that month's report automatically; **Cancel** takes it off again.
+
+While a feature is running (from the period start, or the approval day if later, to the end of the
+month) the shop is shown first in search results within 40 km, in every sort, with a
+**★ Featured** label and an orange border. On a day it has no openings it is still listed at the
+top with a link to its page. The label is always shown, so drivers can tell it is paid placement.
 
 ## Demo data
 

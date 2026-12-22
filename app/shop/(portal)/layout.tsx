@@ -19,6 +19,7 @@ export default async function PortalLayout({ children }: { children: React.React
     { href: '/shop/jobs', label: 'Jobs' },
     { href: '/shop/availability', label: 'Availability' },
     { href: '/shop/billing', label: 'Monthly totals' },
+    { href: '/shop/featured', label: 'Get featured' },
     { href: '/shop/profile', label: 'Profile' },
   ];
 

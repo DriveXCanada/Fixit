@@ -9,13 +9,16 @@ export const metadata = { title: 'Admin · Squeeze-In', robots: { index: false }
 const NAV = [
   ['/admin', 'Dashboard'], ['/admin/shops', 'Shops'], ['/admin/bookings', 'Bookings'],
   ['/admin/reports', 'Monthly reports'], ['/admin/inbox', 'Inbox'], ['/admin/feedback', 'Feedback'], ['/admin/messages', 'Messages'],
-  ['/admin/alerts', 'Alerts'], ['/admin/photos', 'Photos'],
+  ['/admin/featured', 'Featured'], ['/admin/alerts', 'Alerts'], ['/admin/photos', 'Photos'],
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
-  const unread = await withRole('app_authenticated', admin.id, async (db) =>
-    (await db.query<{ n: number }>('select count(*)::int as n from public.inbound_messages where read_at is null')).rows[0].n);
+  const { unread, featured } = await withRole('app_authenticated', admin.id, async (db) =>
+    (await db.query<{ unread: number; featured: number }>(
+      `select (select count(*)::int from public.inbound_messages where read_at is null) as unread,
+              (select count(*)::int from public.featured_slots where status = 'requested') as featured`)).rows[0]);
+  const badges: Record<string, number> = { '/admin/inbox': unread, '/admin/featured': featured };
   return (
     <div className="min-h-dvh bg-slate-50">
       <header className="border-b-4 border-brand bg-ink text-white">
@@ -30,8 +33,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           {NAV.map(([href, label]) => (
             <Link key={href} href={href} className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-slate-200 hover:bg-ink-soft hover:text-white">
               {label}
-              {href === '/admin/inbox' && unread > 0 && (
-                <span className="ml-1.5 rounded-full bg-brand px-1.5 py-0.5 text-xs font-bold text-ink">{unread}</span>
+              {badges[href] > 0 && (
+                <span className="ml-1.5 rounded-full bg-brand px-1.5 py-0.5 text-xs font-bold text-ink">{badges[href]}</span>
               )}
             </Link>
           ))}

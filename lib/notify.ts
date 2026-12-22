@@ -331,3 +331,46 @@ export async function sendAdminReply(to: string, message: string, bookingId: str
   const b = bookingId ? await load(bookingId) : null;
   await sendSms(to, `Squeeze-In: ${message}`, { kind: 'admin_reply', bookingId: b?.id ?? null, logOnly: b ? isDemo(b) : false });
 }
+
+type FeaturedInfo = { id: string; shop_id: string; shop_name: string; slug: string; billing_email: string; month: string; half: string; price_cents: number };
+async function loadFeatured(id: string): Promise<FeaturedInfo | null> {
+  return withRole('app_service', null, async (db) =>
+    (await db.query<FeaturedInfo>(
+      `select f.id, f.shop_id, s.name as shop_name, s.slug, s.billing_email, to_char(f.month, 'YYYY-MM-DD') as month, f.half, f.price_cents
+         from public.featured_slots f join public.shops s on s.id = f.shop_id where f.id = $1`, [id])).rows[0] ?? null);
+}
+function featuredPeriod(f: FeaturedInfo): string {
+  const [y, m] = f.month.split('-').map(Number);
+  const end = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const name = new Date(Date.UTC(y, m - 1, 15)).toLocaleString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return f.half === 'full' ? `${name} (full month, 1–${end})` : `${name} (second half, 15–${end})`;
+}
+const dollars = (c: number) => '$' + (c / 100).toFixed(2);
+
+/** A shop asked to be featured: email the admin. */
+export async function notifyFeaturedRequested(id: string): Promise<void> {
+  const f = await loadFeatured(id);
+  const admin = process.env.ADMIN_EMAIL?.trim();
+  if (!f || !admin) return;
+  await sendEmail(admin, `Featured request: ${f.shop_name}, ${featuredPeriod(f)}`,
+    `${f.shop_name} asked to be featured for ${featuredPeriod(f)} at ${dollars(f.price_cents)}.\n\n` +
+      `Approve or decline: ${appUrl()}/admin/featured`,
+    { kind: 'featured_requested', logOnly: f.slug.startsWith('demo-') });
+}
+
+/** The admin decided: tell the shop (bell and email). */
+export async function notifyFeaturedDecided(id: string, decision: 'approve' | 'decline' | 'cancel'): Promise<void> {
+  const f = await loadFeatured(id);
+  if (!f) return;
+  const title = decision === 'approve'
+    ? `You're featured for ${featuredPeriod(f)}. ${dollars(f.price_cents)} is added to that month's bill.`
+    : decision === 'decline'
+      ? `Your featured request for ${featuredPeriod(f)} wasn't approved. You won't be billed.`
+      : `Your feature for ${featuredPeriod(f)} was cancelled. You won't be billed for it.`;
+  await withRole('app_service', null, (db) =>
+    db.query(`insert into public.shop_notifications (shop_id, kind, title, link) values ($1, 'featured', $2, '/shop/featured')`,
+      [f.shop_id, title]));
+  await sendEmail(f.billing_email, decision === 'approve' ? `You're featured on Squeeze-In: ${featuredPeriod(f)}` : 'Your Squeeze-In featured request',
+    `${title}\n\nDetails: ${appUrl()}/shop/featured`,
+    { kind: `featured_${decision}`, logOnly: f.slug.startsWith('demo-') });
+}

@@ -3,8 +3,10 @@ import { joinWaitlist } from '@/app/alerts/actions';
 import { ActionForm } from '@/components/action-form';
 import { ShopRatingBadge } from '@/components/shop-rating';
 import { SearchForm } from '@/components/search-form';
+import { FeaturedBadge } from '@/components/featured-badge';
 import { SiteHeader } from '@/components/site-header';
 import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
+import { featuredNear, featuredNow } from '@/lib/featured';
 import { locatePlace } from '@/lib/geo';
 import { ratingsFor, searchOpenings, type Opening } from '@/lib/public-data';
 import { addDays, dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
@@ -36,6 +38,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     shops.set(r.shop_id, s);
   }
   const sort = p.sort === 'rating' || p.sort === 'price' ? p.sort : 'near';
+  // Featured shops (paid placement, labelled) go first in their area, whatever the sort.
+  const [featured, featuredHere] = place && type
+    ? await Promise.all([featuredNow(), featuredNear(place.lat, place.lng)])
+    : [new Set<string>(), []];
   const ratings = await ratingsFor([...shops.keys()]);
   const list = [...shops.values()];
   if (sort === 'rating') {
@@ -48,6 +54,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     const low = (jobs: Opening[]) => Math.min(...jobs.map((j) => j.price_cents ?? Infinity));
     list.sort((a, b) => low(a.jobs) - low(b.jobs) || (a.o.distance_km ?? 0) - (b.o.distance_km ?? 0));
   }
+  list.sort((a, b) => Number(featured.has(b.o.shop_id)) - Number(featured.has(a.o.shop_id)));
+  // Featured nearby with no openings this day: still shown at the top, linking to their page.
+  const featuredNoTimes = featuredHere.filter((f) => !shops.has(f.id));
   const qs = (d: string, s: string = sort) =>
     `/search?${new URLSearchParams({ where, ...(near ? { near } : {}), date: d, type, ...(s !== 'near' ? { sort: s } : {}) })}`;
 
@@ -107,13 +116,32 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 {sort === 'price' ? <span className="font-semibold">Lowest price</span> : <Link className="underline" href={qs(date, 'price')}>Lowest price</Link>}
               </p>
             )}
+            {featuredNoTimes.length > 0 && (
+              <ul className="space-y-2">
+                {featuredNoTimes.map((f) => (
+                  <li key={f.id} className="card flex flex-wrap items-center justify-between gap-2 border-2 border-brand">
+                    <span>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <FeaturedBadge />
+                        <Link href={`/s/${f.slug}`} className="text-lg font-semibold underline-offset-2 hover:underline">{f.name}</Link>
+                      </span>
+                      <span className="block text-sm text-slate-600">{f.address} · {f.distance_km.toFixed(1)} km</span>
+                    </span>
+                    <Link href={`/s/${f.slug}`} className="btn btn-secondary text-sm">See their open times →</Link>
+                  </li>
+                ))}
+              </ul>
+            )}
             <ul className="space-y-4">
               {list.map(({ o, jobs }) => (
-                <li key={o.shop_id} className="card space-y-3">
+                <li key={o.shop_id} className={`card space-y-3 ${featured.has(o.shop_id) ? 'border-2 border-brand' : ''}`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <Link href={`/s/${o.shop_slug}?date=${date}`} className="text-lg font-semibold underline-offset-2 hover:underline">
-                      {o.shop_name}
-                    </Link>
+                    <span className="flex flex-wrap items-center gap-2">
+                      {featured.has(o.shop_id) && <FeaturedBadge />}
+                      <Link href={`/s/${o.shop_slug}?date=${date}`} className="text-lg font-semibold underline-offset-2 hover:underline">
+                        {o.shop_name}
+                      </Link>
+                    </span>
                     {o.distance_km != null && <span className="text-sm text-slate-600">{o.distance_km.toFixed(1)} km</span>}
                   </div>
                   <p className="text-sm text-slate-600">{o.address}</p>

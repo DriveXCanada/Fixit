@@ -23,7 +23,7 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyReady, notifyShopUpdate } from '@/lib/notify';
+import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopUpdate } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 import { TERMS_VERSION } from '@/lib/terms';
 import { clock, parsePrice } from '@/lib/time';
@@ -565,4 +565,31 @@ export async function updateTextAlerts(form: FormData): Promise<ActionResult> {
   if (!updated.rowCount) return { error: 'Only the shop owner can change text alerts.' };
   revalidatePath('/shop/profile');
   return { message: 'Text alerts saved.' };
+}
+
+export async function requestFeatured(month: string, half: string): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can request a feature.' };
+  if (!/^\d{4}-\d{2}-01$/.test(month) || (half !== 'full' && half !== 'second')) return { error: 'Choose a period.' };
+  let id: string;
+  try {
+    id = await withRole('app_authenticated', user.id, async (db) =>
+      (await db.query<{ id: string }>('select public.request_featured($1, $2::date, $3) as id', [shop.id, month, half])).rows[0].id);
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  await notifyFeaturedRequested(id);
+  revalidatePath('/shop/featured');
+  return { message: "Request sent. We'll let you know here once it's approved." };
+}
+
+export async function cancelFeaturedRequest(id: string): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.cancel_featured_request($1)', [id]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop/featured');
+  return { message: 'Request withdrawn.' };
 }

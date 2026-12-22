@@ -7,6 +7,7 @@ export type ReportRow = {
   shop_id: string; shop_name: string; shop_status: string; billing_email: string;
   requests: number; completed: number; no_show: number; declined: number; expired: number; cancelled: number;
   unmarked: number; disputes: number; rate_cents: number; fee_cents: number;
+  featured: string | null; featured_cents: number; total_cents: number;
 };
 
 export type ReportBooking = {
@@ -46,7 +47,8 @@ export function totals(rows: ReportRow[]) {
   return {
     requests: sum('requests'), completed: sum('completed'), no_show: sum('no_show'), declined: sum('declined'),
     expired: sum('expired'), cancelled: sum('cancelled'), unmarked: sum('unmarked'), disputes: sum('disputes'),
-    fee_cents: sum('fee_cents'),
+    fee_cents: sum('fee_cents'), featured_cents: sum('featured_cents'), total_cents: sum('total_cents'),
+    featured: rows.filter((r) => r.featured).length,
   };
 }
 

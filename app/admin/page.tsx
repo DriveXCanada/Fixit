@@ -10,7 +10,7 @@ import { removeDemo, resetDemo, runJobsNow } from './actions';
 type Stats = {
   active_shops: number; pending_shops: number; paused_shops: number;
   by_status: Record<string, number> | null; unmarked: number; completed_this_month: number; fee_this_month_cents: number;
-  completed_last_month: number; fee_last_month_cents: number;
+  completed_last_month: number; fee_last_month_cents: number; featured_waiting: number;
   disputes: number;
 };
 
@@ -22,15 +22,16 @@ export default async function AdminDashboard() {
          (select count(*)::int from public.shops where status = 'active') as active_shops,
          (select count(*)::int from public.shops where status = 'pending') as pending_shops,
          (select count(*)::int from public.shops where status = 'paused') as paused_shops,
+         (select count(*)::int from public.featured_slots where status = 'requested') as featured_waiting,
          (select jsonb_object_agg(status, n) from (
             select status, count(*)::int as n from public.bookings
              where start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax'
              group by status) x) as by_status,
          (select count(*)::int from public.bookings where status = 'confirmed' and start_at <= now()) as unmarked,
          (select sum(completed)::int from public.admin_monthly_report((now() at time zone 'America/Halifax')::date)) as completed_this_month,
-         (select sum(fee_cents)::int from public.admin_monthly_report((now() at time zone 'America/Halifax')::date)) as fee_this_month_cents,
+         (select sum(total_cents)::int from public.admin_monthly_report((now() at time zone 'America/Halifax')::date)) as fee_this_month_cents,
          (select sum(completed)::int from public.admin_monthly_report(((now() at time zone 'America/Halifax') - interval '1 month')::date)) as completed_last_month,
-         (select sum(fee_cents)::int from public.admin_monthly_report(((now() at time zone 'America/Halifax') - interval '1 month')::date)) as fee_last_month_cents,
+         (select sum(total_cents)::int from public.admin_monthly_report(((now() at time zone 'America/Halifax') - interval '1 month')::date)) as fee_last_month_cents,
          (select count(*)::int from public.no_show_disputes) as disputes`,
     );
     return rows[0];
@@ -54,10 +55,11 @@ export default async function AdminDashboard() {
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat n={s.active_shops} label="active shops" href="/admin/shops" />
         <Stat n={s.pending_shops} label="shops awaiting review" href="/admin/shops" />
-        <Stat n={money(s.fee_this_month_cents ?? 0)} label={`${s.completed_this_month ?? 0} completed this month`} href="/admin/reports" />
-        <Stat n={money(s.fee_last_month_cents ?? 0)} label={`${s.completed_last_month ?? 0} completed last month`} href={`/admin/reports?month=${lastMonth}`} />
+        <Stat n={money(s.fee_this_month_cents ?? 0)} label={`to bill this month (${s.completed_this_month ?? 0} completed + featured)`} href="/admin/reports" />
+        <Stat n={money(s.fee_last_month_cents ?? 0)} label={`to bill last month (${s.completed_last_month ?? 0} completed + featured)`} href={`/admin/reports?month=${lastMonth}`} />
         <Stat n={s.unmarked} label="past bookings not marked" href="/admin/bookings?status=confirmed" />
         <Stat n={s.disputes} label="no-show disputes" href="/admin/feedback" />
+        <Stat n={s.featured_waiting} label="featured requests waiting" href="/admin/featured" />
         <Stat n={s.paused_shops} label="paused shops" href="/admin/shops" />
       </section>
 

@@ -7,7 +7,7 @@ import { withRole } from '@/lib/db';
 import { loadDemoData, removeDemoData } from '@/lib/demo';
 import { runScheduledJobs } from '@/lib/jobs';
 import { normalizePhone, str } from '@/lib/format';
-import { sendAdminReply } from '@/lib/notify';
+import { notifyFeaturedDecided, sendAdminReply } from '@/lib/notify';
 import { sendSms } from '@/lib/messaging';
 
 const done = (message?: string): ActionResult => {
@@ -86,4 +86,16 @@ export async function markTextsRead(phone: string): Promise<ActionResult> {
   await withRole('app_authenticated', admin.id, (db) =>
     db.query('update public.inbound_messages set read_at = now() where from_phone = $1 and read_at is null', [phone]));
   return done('Marked as read.');
+}
+
+export async function decideFeatured(id: string, decision: 'approve' | 'decline' | 'cancel'): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  if (!['approve', 'decline', 'cancel'].includes(decision)) return { error: 'Unknown decision.' };
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_decide_featured($1, $2)', [id, decision]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  await notifyFeaturedDecided(id, decision);
+  return done(decision === 'approve' ? "Approved. It is on that month's bill." : decision === 'decline' ? 'Declined.' : 'Cancelled and taken off the bill.');
 }

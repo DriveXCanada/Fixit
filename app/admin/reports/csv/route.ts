@@ -29,17 +29,19 @@ export async function GET(req: Request) {
     );
     name = `squeeze-in-bookings-${month}.csv`;
   } else {
-    const rows = (await monthlyReport(admin.id, month)).filter((r) => r.requests > 0);
+    const rows = (await monthlyReport(admin.id, month)).filter((r) => r.requests > 0 || r.featured_cents > 0);
     const t = totals(rows);
     csv = toCsv(
-      ['month', 'shop', 'billing email', 'shop status', 'completed', 'rate', 'amount', 'no-shows', 'disputed no-shows',
+      ['month', 'shop', 'billing email', 'shop status', 'completed', 'rate', 'bookings amount', 'featured', 'featured amount',
+        'total to bill', 'no-shows', 'disputed no-shows',
         'not marked yet', 'declined', 'expired', 'cancelled', 'requests'],
       [
         ...rows.map((r) => [
           month, r.shop_name, r.billing_email, r.shop_status, r.completed, dollars(r.rate_cents), dollars(r.fee_cents),
+          r.featured === 'full' ? 'full month' : r.featured === 'second' ? 'second half' : '', dollars(r.featured_cents), dollars(r.total_cents),
           r.no_show, r.disputes, r.unmarked, r.declined, r.expired, r.cancelled, r.requests,
         ]),
-        [month, 'TOTAL', '', '', t.completed, '', dollars(t.fee_cents), t.no_show, t.disputes, t.unmarked,
+        [month, 'TOTAL', '', '', t.completed, '', dollars(t.fee_cents), t.featured, dollars(t.featured_cents), dollars(t.total_cents), t.no_show, t.disputes, t.unmarked,
           t.declined, t.expired, t.cancelled, t.requests],
       ],
     );

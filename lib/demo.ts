@@ -314,6 +314,14 @@ export async function loadDemoData(): Promise<void> {
     await note(lateDriver, 'driver_text', 'A driver texted about their request ({job}). Accept it to read it.', '/shop/requests', 3);
     await db.query(`update public.shop_users set notifications_seen_at = now() - interval '10 minutes' where shop_id = $1`,
       [ids.harbourview.shop]);
+    // Featured: Harbourview this month (approved), Lakeside asking for next month's second half.
+    await db.query(
+      `insert into public.featured_slots (shop_id, month, half, price_cents, status, requested_at, decided_at)
+       values ($1, date_trunc('month', now() at time zone 'America/Halifax')::date, 'full', 7999, 'approved',
+               now() - interval '20 days', now() - interval '19 days'),
+              ($2, (date_trunc('month', now() at time zone 'America/Halifax') + interval '1 month')::date, 'second', 4999, 'requested',
+               now() - interval '2 hours', null)`,
+      [ids.harbourview.shop, ids.lakeside.shop]);
     // Alert sign-ups for the admin Alerts page.
     for (const [i, postal] of ['B3H 1A1', 'B2Y 3K4', 'B4A 2C8'].entries()) {
       await db.query(`insert into public.season_alerts (phone, postal_code, consent_at) values ($1, $2, now() - interval '3 days')

@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ShopRatingBadge } from '@/components/shop-rating';
+import { FeaturedBadge } from '@/components/featured-badge';
 import { ShopMap } from '@/components/shop-map';
+import { featuredNow } from '@/lib/featured';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
 import { dropoffSpots, ratingsFor, shopBySlug, startTimes } from '@/lib/public-data';
@@ -21,6 +23,7 @@ export default async function ShopPage({
   const times = job && job.booking_mode !== 'dropoff' ? await startTimes(job.id, date) : [];
   const spots = job && job.booking_mode !== 'timed' ? await dropoffSpots(job.id, date) : 0;
   const rating = (await ratingsFor([shop.id])).get(shop.id);
+  const isFeatured = (await featuredNow()).has(shop.id);
   const href = (d: string) => `/s/${slug}?${new URLSearchParams({ date: d, ...(job ? { job: job.id } : {}) })}`;
 
   return (
@@ -28,6 +31,7 @@ export default async function ShopPage({
       <SiteHeader />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
         <section>
+          {isFeatured && <div className="mb-1"><FeaturedBadge /></div>}
           <h1 className="text-3xl">{shop.name}</h1>
           <div className="my-2"><ShopRatingBadge r={rating} detail /></div>
           <p className="text-slate-600">{shop.address_line}, {shop.city}, {shop.province} {shop.postal_code}</p>
