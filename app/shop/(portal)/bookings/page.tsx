@@ -1,9 +1,8 @@
 import { ActionForm } from '@/components/action-form';
-import { BookingTools } from '@/components/booking-tools';
-import { formatPhone } from '@/lib/format';
-import { driverTextsFor, inbox, updatesFor, vehicleText, type InboxRow } from '@/lib/portal-data';
+import { BookingCard } from '@/components/booking-card';
+import { driverTextsFor, inbox, updatesFor, type InboxRow } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
-import { bookingWhenShort, formatDateTime, formatTime } from '@/lib/time';
+import { addDays, formatDateTime, formatLongDay, ymd } from '@/lib/time';
 import { markOutcome } from '../../actions';
 
 export const metadata = { title: 'Bookings · Squeeze-In' };
@@ -13,28 +12,17 @@ const STATUS: Record<string, string> = {
   cancelled: 'Cancelled', confirmed: 'Confirmed', pending: 'Pending',
 };
 
-function Flags({ r }: { r: InboxRow }) {
+function Section({ title, hint, count, children }: { title: string; hint?: string; count: number; children: React.ReactNode }) {
   return (
-    <>
-      {r.call_first && r.contact_visible && (
-        <p className="rounded-md bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900">
-          📞 Driver asked for a call before the visit: <a className="underline" href={`tel:${r.customer_phone}`}>{formatPhone(r.customer_phone)}</a>
-        </p>
-      )}
-      {r.rebooked_from && <p className="text-xs font-semibold uppercase tracking-wide text-brand-dark">Booked from a time you suggested</p>}
-    </>
-  );
-}
-
-function Contact({ r }: { r: InboxRow }) {
-  if (!r.contact_visible) return <p className="text-sm text-slate-500">Driver details hidden</p>;
-  return (
-    <p className="text-sm">
-      <span className="font-medium">{r.customer_name}</span>
-      {' · '}
-      <a className="underline" href={`tel:${r.customer_phone}`}>{formatPhone(r.customer_phone)}</a>
-      {r.customer_email && <>{' · '}<a className="underline" href={`mailto:${r.customer_email}`}>{r.customer_email}</a></>}
-    </p>
+    <section className="space-y-3">
+      <div>
+        <h2 className="font-display text-xl uppercase tracking-wide">
+          {title} <span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 align-middle font-sans text-sm font-semibold normal-case text-slate-700">{count}</span>
+        </h2>
+        {hint && <p className="text-sm text-slate-600">{hint}</p>}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -42,64 +30,73 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const { accepted } = await searchParams;
   const { user, shop } = await getPortalContext();
   if (!shop) return null;
-  const [needs, upcoming, history] = await Promise.all([
-    inbox(user.id, shop.id, 'needs_outcome', 'start_at'),
-    inbox(user.id, shop.id, "status = 'confirmed' and not needs_outcome", 'start_at'),
+  const [active, history] = await Promise.all([
+    inbox(user.id, shop.id, "status = 'confirmed'", 'start_at'),
     inbox(user.id, shop.id,
       "status in ('completed','no_show','declined','expired','cancelled') and start_at > now() - interval '60 days'",
       'start_at desc'),
   ]);
-  const activeIds = [...needs, ...upcoming].map((r) => r.id);
-  const [updates, texts] = await Promise.all([updatesFor(user.id, activeIds), driverTextsFor(user.id, activeIds)]);
+  const ids = active.map((r) => r.id);
+  const [updates, texts] = await Promise.all([updatesFor(user.id, ids), driverTextsFor(user.id, ids)]);
+
+  const today = ymd();
+  const inShop = active.filter((r) => r.checked_in_at);
+  const todays = active.filter((r) => !r.checked_in_at && ymd(r.start_at) === today);
+  const overdue = active.filter((r) => !r.checked_in_at && ymd(r.start_at) < today);
+  const later = active.filter((r) => !r.checked_in_at && ymd(r.start_at) > today);
+  const byDay = new Map<string, InboxRow[]>();
+  for (const r of later) byDay.set(ymd(r.start_at), [...(byDay.get(ymd(r.start_at)) ?? []), r]);
+  const dayLabel = (d: string) =>
+    `${d === addDays(today, 1) ? 'Tomorrow · ' : ''}${formatLongDay(`${d}T12:00:00Z`)}`;
+  const card = (r: InboxRow, showDate = false) => (
+    <BookingCard key={r.id} r={r} updates={updates.get(r.id) ?? []} texts={texts.get(r.id) ?? []}
+                 highlight={r.id === accepted} showDate={showDate} />
+  );
 
   return (
     <div className="space-y-8">
-      <h1 className="text-3xl">Bookings</h1>
+      <div className="space-y-1">
+        <h1 className="text-3xl">Bookings</h1>
+        <p className="text-sm text-slate-600">
+          When a car arrives (even a day or two early) tap <strong>Car&apos;s here: begin</strong>. When it&apos;s finished,
+          tap <strong>Done</strong> and the driver gets a text. Time changes, updates and cancelling are under{' '}
+          <strong>More options</strong> on each booking. Anything not marked by 10pm is marked completed automatically.
+        </p>
+      </div>
       {accepted && (
         <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-green-900">
           Accepted. The driver has been texted a confirmation. Their contact details are below.
         </p>
       )}
 
-      {needs.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="font-semibold">In the shop now, or to mark</h2>
-          <p className="text-sm text-slate-600">
-            Text the driver when their car is ready, send updates or photos, then mark each one. Completed bookings are
-            billed $4.99. No-shows are not billed. Anything not marked by 10pm is marked completed automatically
-            (you can still change it to no-show for 3 days).
-          </p>
-          {needs.map((r) => (
-            <article key={r.id} data-booking={r.id} className="card space-y-2 border-blue-200">
-              <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.job_name} · {bookingWhenShort(r)}</p>
-              <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
-              <Contact r={r} />
-              <Flags r={r} />
-              <BookingTools r={r} updates={updates.get(r.id) ?? []} texts={texts.get(r.id) ?? []} />
-              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-                <span className="text-sm font-semibold">Did it happen?</span>
-                <ActionForm action={markOutcome.bind(null, r.id, 'completed')} submitLabel="Completed" className="space-y-2" />
-                <ActionForm action={markOutcome.bind(null, r.id, 'no_show')} submitLabel="No-show"
-                            variant="secondary" className="space-y-2" />
-              </div>
-            </article>
-          ))}
-        </section>
+      <Section title="In the shop" count={inShop.length} hint="Cars you've checked in. Tap Done when each one is finished.">
+        {inShop.length === 0
+          ? <p className="text-sm text-slate-500">No cars checked in right now.</p>
+          : inShop.map((r) => card(r, ymd(r.start_at) !== today))}
+      </Section>
+
+      {overdue.length > 0 && (
+        <Section title="Still to mark" count={overdue.length}
+                 hint="Earlier bookings nobody marked. Mark each as done or no-show; otherwise they're marked completed automatically.">
+          {overdue.map((r) => card(r, true))}
+        </Section>
       )}
 
-      <section className="space-y-3">
-        <h2 className="font-semibold">Upcoming</h2>
-        {upcoming.length === 0 && <p className="text-sm text-slate-600">No upcoming bookings.</p>}
-        {upcoming.map((r) => (
-          <article key={r.id} data-booking={r.id} className={`card space-y-1 ${r.id === accepted ? 'border-green-400 ring-2 ring-green-200' : ''}`}>
-            <p className="font-semibold">{r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>}{r.is_dropoff ? bookingWhenShort(r) : `${formatDateTime(r.start_at)}–${formatTime(r.end_at)}`} · {r.job_name}</p>
-            <p className="text-sm text-slate-600">{vehicleText(r)}{r.problem ? ` · ${r.problem}` : ''}</p>
-            <Contact r={r} />
-            <Flags r={r} />
-            <BookingTools r={r} updates={updates.get(r.id) ?? []} texts={texts.get(r.id) ?? []} />
-          </article>
+      <Section title="Today" count={todays.length}>
+        {todays.length === 0
+          ? <p className="text-sm text-slate-500">Nothing else booked for today.</p>
+          : todays.map((r) => card(r))}
+      </Section>
+
+      <Section title="Coming up" count={later.length}>
+        {later.length === 0 && <p className="text-sm text-slate-500">No upcoming bookings.</p>}
+        {[...byDay.entries()].map(([d, rows]) => (
+          <div key={d} className="space-y-3">
+            <h3 className="sticky top-0 z-10 -mx-1 bg-slate-50/95 px-1 py-1 text-sm font-semibold uppercase tracking-wide text-slate-600">{dayLabel(d)}</h3>
+            {rows.map((r) => card(r))}
+          </div>
         ))}
-      </section>
+      </Section>
 
       <section className="space-y-2">
         <h2 className="font-semibold">Last 60 days</h2>
@@ -110,7 +107,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
               <span>{r.is_dropoff ? 'Drop-off ' : ''}{formatDateTime(r.start_at)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}
                 {r.cancel_reason && <span className="block text-xs text-slate-500">Your note: &ldquo;{r.cancel_reason}&rdquo;</span>}</span>
               <span className="flex flex-wrap items-center gap-2">
-                {r.status === 'completed' && r.auto_completed_at && Date.now() - new Date(r.auto_completed_at).getTime() < 3 * 86400000 && (
+                {r.status === 'completed' && r.auto_completed_at && !r.checked_in_at && Date.now() - new Date(r.auto_completed_at).getTime() < 3 * 86400000 && (
                   <ActionForm action={markOutcome.bind(null, r.id, 'no_show')} submitLabel="Change to no-show"
                               variant="secondary" pendingLabel="…" className="space-y-1" />
                 )}

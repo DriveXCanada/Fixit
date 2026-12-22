@@ -428,3 +428,13 @@ export async function notifyAutoCompleted(shopId: string, n: number): Promise<vo
     db.query(`insert into public.shop_notifications (shop_id, kind, title, link) values ($1, 'auto_completed', $2, '/shop/bookings')`,
       [shopId, `${n} booking${n === 1 ? ' was' : 's were'} marked completed automatically at 10pm. If a driver didn't show, change it to No-show within 3 days.`]));
 }
+
+/** The shop moved a booking at the driver's request (phone or in person): confirm the new time to the driver. */
+export async function notifyTimeChangedByShop(bookingId: string): Promise<void> {
+  const b = await load(bookingId);
+  if (!b) return;
+  await sendSms(b.customer_phone,
+    `Squeeze-In: as you arranged with ${b.shop_name}, your ${b.job_name} is now ${bookingWhenShort(b)}. ` +
+      `Details or cancel: ${statusUrl(b)}`,
+    { bookingId: b.id, logOnly: isDemo(b), kind: 'time_changed_by_shop' });
+}

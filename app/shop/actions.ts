@@ -23,7 +23,7 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangeProposed } from '@/lib/notify';
+import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 import { TERMS_VERSION } from '@/lib/terms';
 import { clock, parsePrice } from '@/lib/time';
@@ -672,6 +672,19 @@ export async function proposeNewTime(bookingId: string, form: FormData): Promise
   const date = str(form, 'date');
   const time = str(form, 'time') || '12:00';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !TIME_RE.test(time)) return { error: 'Pick the new date and time.' };
+  if (str(form, 'mode') === 'now') {
+    // The driver asked for this (phone, in person): change it now and text them the new time.
+    try {
+      await withRole('app_authenticated', user.id, (db) =>
+        db.query(`select public.change_booking_time($1, ($2::date + $3::time) at time zone 'America/Halifax', $4)`,
+          [bookingId, date, time, str(form, 'note') || null]));
+    } catch (err) {
+      return { error: dbErrorMessage(err) };
+    }
+    await notifyTimeChangedByShop(bookingId);
+    revalidatePath('/shop', 'layout');
+    return { message: 'Time changed. The driver has been texted the new time.' };
+  }
   let id: string;
   try {
     id = await withRole('app_authenticated', user.id, async (db) =>
@@ -715,4 +728,16 @@ export async function finishBooking(bookingId: string): Promise<ActionResult> {
   if (texted) await notifyReady(bookingId);
   revalidatePath('/shop', 'layout');
   return { message: texted ? "Marked completed. The driver has been texted that it's ready." : 'Marked completed.' };
+}
+
+/** "Car's here": check the car in (even a day or two early), or undo it. */
+export async function checkInBooking(bookingId: string, undo = false): Promise<ActionResult> {
+  const { user } = await portal();
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.check_in_booking($1, $2)', [bookingId, undo]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return {};
 }

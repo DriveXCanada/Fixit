@@ -93,12 +93,25 @@ every text above is recorded in Admin → Messages instead of sent.
 
 ## Shop booking tools: cancel, move, done early, 10pm auto-complete
 
-On an accepted booking (portal → Bookings):
+The Bookings page has **In the shop** (cars checked in), **Still to mark** (earlier days, if any),
+**Today** and **Coming up** (grouped by day), then the last 60 days. Each booking card shows its
+status, the driver with Call / Text buttons, and one main button for the next step:
+
+- **Car's here: begin** checks the car in, up to 3 days before the booking (early drop-offs). The
+  driver's page then says the shop has the car. A checked-in car can't be marked a no-show (undo the
+  check-in under More options if it was a mistake).
+- **Done: text the driver it's ready** marks it completed and texts the driver. It works any time
+  for a checked-in car, or on the day of the booking.
+- **No-show** appears once the time has passed and the car isn't checked in.
+
+Everything else is under **More options**:
 
 - **Cancel booking:** the shop gives a reason, which is texted to the driver (with the shop's phone
   and a link to find another time). Cancelled bookings aren't billed, and the shop stops seeing the
   driver's contact details (the privacy rule only shows contact for confirmed / completed / no-show).
-- **Change the time:** the shop picks a new date and time (for a drop-off, a new day; that day's
+- **Change the time**, two ways. **The driver asked for this** (called or came in): it changes
+  right away and the driver is texted the new time (recorded as asked by phone). **Ask the driver
+  first:** the shop picks a new date and time (for a drop-off, a new day; that day's
   drop-off window and pickup time are used). The driver gets a text and accepts or keeps their time
   on their booking page, or by replying **YES** / **NO**. Nothing changes until they accept; if they
   don't answer before either time arrives, the original stands. The shop sees "waiting for the

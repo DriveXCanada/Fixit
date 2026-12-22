@@ -36,12 +36,13 @@ export default async function StatusPage({
     return rows[0];
   });
   if (!b) notFound();
-  const [extras, updates, change, cancelReason] = await withRole('app_anon', null, async (db) => Promise.all([
+  const [extras, updates, change, cancelReason, checkedIn] = await withRole('app_anon', null, async (db) => Promise.all([
     db.query<Extras>('select * from public.booking_extras($1)', [token]).then((r) => r.rows[0]),
     db.query<Update>('select * from public.booking_updates_for_token($1)', [token]).then((r) => r.rows),
     db.query<{ id: string; new_start_at: Date; new_end_at: Date; new_dropoff_until: Date | null; note: string | null }>(
       'select * from public.open_time_change_for_token($1)', [token]).then((r) => r.rows[0] ?? null),
     db.query<{ r: string | null }>('select public.cancel_reason_for_token($1) as r', [token]).then((r) => r.rows[0]?.r ?? null),
+    db.query<{ t: Date | null }>('select public.checked_in_for_token($1) as t', [token]).then((r) => r.rows[0]?.t ?? null),
   ]));
   const suggested = (extras.alt_times ?? []).filter((t) => new Date(t) > new Date());
 
@@ -101,6 +102,11 @@ export default async function StatusPage({
             </div>
             <p className="text-xs text-slate-500">You can also reply YES or NO to our text. If you don&apos;t answer, your original time stays.</p>
           </section>
+        )}
+        {checkedIn && !extras.ready_at && (
+          <p role="status" className="rounded-lg bg-blue-50 px-4 py-3 text-blue-900">
+            🔧 {b.shop_name} has your car (checked in {formatWhen(checkedIn)}). We&apos;ll text you when it&apos;s ready.
+          </p>
         )}
         {extras.ready_at && ['confirmed', 'completed'].includes(b.status) && (
           <div role="status" className="rounded-lg bg-green-600 px-4 py-4 text-white">
