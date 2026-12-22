@@ -99,7 +99,7 @@ export default async function ShopPage({
             {jobs.map((j) => (
               <li key={j.id} className="flex justify-between px-4 py-2 text-sm">
                 <span>{j.name} <span className="text-slate-500">· {j.booking_mode === 'dropoff' ? 'drop-off' : `about ${j.duration_minutes} min`}{j.booking_mode === 'both' && shop.offers_dropoff ? ' or drop-off' : ''}</span></span>
-                <span className={j.price_cents != null ? 'font-semibold' : 'text-slate-500'}>{priceText(j.price_cents, j.price_is_from) ?? 'Price on request'}</span>
+                <span className={`whitespace-nowrap ${j.price_cents != null ? 'font-semibold' : 'text-slate-500'}`}>{priceText(j.price_cents, j.price_is_from) ?? 'Price on request'}</span>
               </li>
             ))}
           </ul>

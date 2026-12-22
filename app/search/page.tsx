@@ -123,7 +123,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                       <p className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-medium">
                         <span>{j.job_name} <span className="font-normal text-slate-500">· about {j.duration_minutes} min</span></span>
                         {priceText(j.price_cents, j.price_is_from)
-                          ? <span className="font-semibold text-ink">{priceText(j.price_cents, j.price_is_from)}</span>
+                          ? <span className="whitespace-nowrap font-semibold text-ink">{priceText(j.price_cents, j.price_is_from)}</span>
                           : <span className="font-normal text-slate-500">Price on request</span>}
                       </p>
                       {j.dropoff_spots > 0 && (
