@@ -8,19 +8,20 @@ export const metadata = { title: 'Admin · Squeeze-In', robots: { index: false }
 
 const NAV = [
   ['/admin', 'Dashboard'], ['/admin/shops', 'Shops'], ['/admin/bookings', 'Bookings'],
-  ['/admin/reports', 'Monthly reports'], ['/admin/invoices', 'Invoices'], ['/admin/inbox', 'Inbox'], ['/admin/feedback', 'Feedback'], ['/admin/messages', 'Messages'],
+  ['/admin/reports', 'Monthly reports'], ['/admin/invoices', 'Invoices'], ['/admin/inbox', 'Inbox'], ['/admin/shop-messages', 'Message shops'], ['/admin/feedback', 'Feedback'], ['/admin/messages', 'Sent log'],
   ['/admin/featured', 'Featured'], ['/admin/alerts', 'Alerts'], ['/admin/photos', 'Photos'],
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
-  const { unread, featured, overdue } = await withRole('app_authenticated', admin.id, async (db) =>
-    (await db.query<{ unread: number; featured: number; overdue: number }>(
+  const { unread, featured, overdue, replies } = await withRole('app_authenticated', admin.id, async (db) =>
+    (await db.query<{ unread: number; featured: number; overdue: number; replies: number }>(
       `select (select count(*)::int from public.inbound_messages where read_at is null) as unread,
               (select count(*)::int from public.featured_slots where status = 'requested') as featured,
               (select count(*)::int from public.admin_unpaid_invoices() u
-                where (u.month + interval '1 month 7 days')::date < (now() at time zone 'America/Halifax')::date) as overdue`)).rows[0]);
-  const badges: Record<string, number> = { '/admin/inbox': unread, '/admin/featured': featured, '/admin/invoices': overdue };
+                where (u.month + interval '1 month 7 days')::date < (now() at time zone 'America/Halifax')::date) as overdue,
+              (select count(*)::int from public.shop_message_replies where not from_admin and admin_read_at is null) as replies`)).rows[0]);
+  const badges: Record<string, number> = { '/admin/inbox': unread, '/admin/featured': featured, '/admin/invoices': overdue, '/admin/shop-messages': replies };
   return (
     <div className="min-h-dvh bg-slate-50">
       <header className="border-b-4 border-brand bg-ink text-white">

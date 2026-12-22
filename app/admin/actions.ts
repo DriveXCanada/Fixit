@@ -10,7 +10,7 @@ import { withRole } from '@/lib/db';
 import { loadDemoData, removeDemoData } from '@/lib/demo';
 import { runScheduledJobs } from '@/lib/jobs';
 import { normalizePhone, str } from '@/lib/format';
-import { notifyFeaturedDecided, notifyPaymentMethodDecided, sendAdminReply } from '@/lib/notify';
+import { emailShopMessage, notifyFeaturedDecided, notifyPaymentMethodDecided, sendAdminReply } from '@/lib/notify';
 import { isPaymentMethod } from '@/lib/billing';
 import { processLogo } from '@/lib/logo';
 import { sendSms } from '@/lib/messaging';
@@ -194,4 +194,51 @@ export async function markInvoiceUnpaid(shopId: string, month: string): Promise<
     return { error: dbErrorMessage(err) };
   }
   return done('Marked unpaid.');
+}
+
+/** Send a message to shops' portals (and optionally by email). */
+export async function sendShopMessage(form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const kind = str(form, 'kind');
+  const title = str(form, 'title').slice(0, 120);
+  const body = String(form.get('body') ?? '').trim().slice(0, 5000);
+  const audience = str(form, 'audience') === 'all' ? 'all' : 'active';
+  const email = form.get('email') !== null;
+  if (!['update', 'question', 'feature'].includes(kind)) return { error: 'Pick what kind of message this is.' };
+  if (title.length < 2) return { error: 'Give the message a short title.' };
+  if (body.length < 2) return { error: 'Write the message.' };
+  let id: string;
+  try {
+    id = await withRole('app_authenticated', admin.id, async (db) =>
+      (await db.query<{ id: string }>('select public.admin_send_shop_message($1, $2, $3, $4, $5) as id',
+        [kind, title, body, audience, email])).rows[0].id);
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  if (email) await emailShopMessage(id);
+  redirect(`/admin/shop-messages?sent=1#m-${id}`);
+}
+
+export async function deleteShopMessage(id: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_delete_shop_message($1)', [id]));
+  return done('Deleted. Shops no longer see it.');
+}
+
+export async function answerShop(messageId: string, shopId: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const body = str(form, 'body').slice(0, 2000);
+  if (!body) return { error: 'Write your answer first.' };
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_answer_shop($1, $2, $3)', [messageId, shopId, body]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  return done('Sent. Only this shop sees your answer.');
+}
+
+export async function markRepliesRead(messageId: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_mark_replies_read($1)', [messageId]));
+  return done();
 }

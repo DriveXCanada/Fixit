@@ -3,12 +3,14 @@ import { BrandMark } from '@/components/brand';
 import { currentUserIsAdmin } from '@/lib/admin';
 import { NotificationBell } from '@/components/notification-bell';
 import { notificationsFor, portalCounts } from '@/lib/portal-data';
+import { unreadMessageCount } from '@/lib/shop-messages';
 import { getPortalContext } from '@/lib/shop';
 import { logOut } from '../actions';
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const { user, shop } = await getPortalContext();
   const counts = shop ? await portalCounts(user.id, shop.id) : null;
+  const unreadMessages = shop ? await unreadMessageCount(user.id, shop.id) : 0;
   const admin = await currentUserIsAdmin();
   const notes = shop ? await notificationsFor(user.id) : null;
 
@@ -21,6 +23,7 @@ export default async function PortalLayout({ children }: { children: React.React
     { href: '/shop/dropoffs', label: 'Drop-offs' },
     { href: '/shop/billing', label: 'Monthly totals' },
     { href: '/shop/featured', label: 'Get featured' },
+    { href: '/shop/messages', label: 'Messages', badge: unreadMessages },
     { href: '/shop/profile', label: 'Profile' },
   ];
 

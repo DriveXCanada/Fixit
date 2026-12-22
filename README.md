@@ -44,6 +44,19 @@ Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (10+ characters) in the Railway app servi
 On the next start that login becomes an admin. Log in at `/shop/login` with it; admins land on
 `/admin`. Changing `ADMIN_PASSWORD` and redeploying resets the password.
 
+## Messages to shops
+
+Admin → **Message shops**: pick **Update**, **Question** or **New feature**, write a title and
+message, choose **Live shops** or **Live shops and shops awaiting review**, and optionally email
+a copy to each shop's billing email. Each shop gets it under **Messages** in the portal (with an
+unread badge), as a 🔔 bell item and as a banner on its Overview. Shops can reply under any
+message (a question opens the answer box); replies are private between you and that shop, and
+you're emailed about each one. Under each sent message you see **Read by X of Y** (and which
+shops haven't read it), every shop's replies with an **Answer** box (only that shop sees your
+answer; it gets a bell item), and **Delete** to take the message back out of every portal. The
+admin nav badge counts replies you haven't answered or marked seen. (The old **Messages** admin
+page, the log of texts and emails sent, is now called **Sent log**.)
+
 ## Shop logins and passwords
 
 At sign-up the shop picks its username: an **email address** or a **mobile number** (it still

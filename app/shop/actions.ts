@@ -27,7 +27,7 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyAdminOfSignup, notifyConfirmed, notifyPaymentChangeRequested, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
+import { notifyAdminOfShopReply, notifyAdminOfSignup, notifyConfirmed, notifyPaymentChangeRequested, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 import { isPaymentMethod } from '@/lib/billing';
 import { processLogo } from '@/lib/logo';
@@ -854,4 +854,22 @@ export async function setNewPassword(form: FormData): Promise<ActionResult> {
   if (await passwordMatches(user.id, next)) return { error: 'Choose a new password, not the temporary one.' };
   await setOwnPassword(user.id, next);
   redirect((await isAdmin(user.id)) ? '/admin' : '/shop');
+}
+
+// ---------------------------------------------------------------------------
+// Messages from Squeeze-In
+// ---------------------------------------------------------------------------
+export async function replyToMessage(messageId: string, form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  const body = str(form, 'body').slice(0, 2000);
+  if (body.length < 1) return { error: 'Write your reply first.' };
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query('select public.reply_to_shop_message($1, $2, $3)', [messageId, shop.id, body]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  await notifyAdminOfShopReply(messageId, shop.id, body);
+  revalidatePath('/shop/messages');
+  return { message: 'Sent to Squeeze-In.' };
 }

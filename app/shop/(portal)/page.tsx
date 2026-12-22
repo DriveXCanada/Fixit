@@ -11,12 +11,14 @@ import { acceptAgreement, choosePaymentMethod, postFreeNow } from '../actions';
 import { PaymentMethodChoice } from '@/components/payment-method-choice';
 import { portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
+import { KIND_LABEL, messagesForShop } from '@/lib/shop-messages';
 
 export const metadata = { title: 'Overview · Squeeze-In' };
 
 export default async function OverviewPage() {
   const { user, shop } = await getPortalContext();
   if (!shop) return null;
+  const unreadMsgs = (await messagesForShop(user.id, shop.id)).messages.filter((m) => !m.read_at);
 
   const counts = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<{ jobs: number; blocks: number; completed: number; unmarked: number; today: number; featured_cents: number }>(
@@ -91,6 +93,16 @@ export default async function OverviewPage() {
             <p className="text-sm font-medium">Ask the shop owner to log in and approve it.</p>
           )}
         </section>
+      )}
+      {unreadMsgs.length > 0 && (
+        <Link href={`/shop/messages#m-${unreadMsgs[0].id}`} className="block rounded-lg border-2 border-brand bg-brand-tint px-4 py-3 hover:bg-white">
+          <span className="text-xs font-semibold uppercase tracking-wide text-brand-dark">
+            {KIND_LABEL[unreadMsgs[0].kind]} from Squeeze-In{unreadMsgs.length > 1 ? ` · ${unreadMsgs.length} new messages` : ''}
+          </span>
+          <span className="block font-semibold">{unreadMsgs[0].title}</span>
+          <span className="block text-sm text-slate-700">{unreadMsgs[0].body.length > 160 ? `${unreadMsgs[0].body.slice(0, 160)}…` : unreadMsgs[0].body}</span>
+          <span className="mt-1 block text-sm font-semibold underline">Read and reply →</span>
+        </Link>
       )}
       {!shop.payment_method && shop.role === 'owner' && (
         <section className="card space-y-3 border-brand">

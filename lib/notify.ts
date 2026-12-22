@@ -471,3 +471,30 @@ export async function notifyPaymentMethodDecided(shopId: string, approved: boole
   await sendEmail(s.billing_email, 'Your Squeeze-In payment method', `${title}\n\nDetails: ${appUrl()}/shop/billing`,
     { kind: approved ? 'payment_method_changed' : 'payment_change_declined', logOnly: s.slug.startsWith('demo-') });
 }
+
+/** Optional email copy of a message from Squeeze-In to each shop that received it. */
+export async function emailShopMessage(messageId: string): Promise<number> {
+  const rows = await withRole('app_service', null, async (db) =>
+    (await db.query<{ billing_email: string; slug: string; title: string; body: string }>(
+      `select s.billing_email, s.slug, m.title, m.body
+         from public.shop_message_recipients r join public.shops s on s.id = r.shop_id join public.shop_messages m on m.id = r.message_id
+        where r.message_id = $1`, [messageId])).rows);
+  for (const r of rows) {
+    await sendEmail(r.billing_email, `Squeeze-In: ${r.title}`,
+      `${r.body}\n\nRead or reply in your shop portal: ${appUrl()}/shop/messages`,
+      { kind: 'shop_message', logOnly: r.slug.startsWith('demo-') });
+  }
+  return rows.length;
+}
+
+/** A shop replied to a message: email the admin. */
+export async function notifyAdminOfShopReply(messageId: string, shopId: string, body: string): Promise<void> {
+  const admin = process.env.ADMIN_EMAIL?.trim();
+  if (!admin) return;
+  const r = await withRole('app_service', null, async (db) =>
+    (await db.query<{ name: string; slug: string; title: string }>(
+      'select s.name, s.slug, m.title from public.shops s, public.shop_messages m where s.id = $1 and m.id = $2', [shopId, messageId])).rows[0]);
+  if (!r) return;
+  await sendEmail(admin, `${r.name} replied: ${r.title}`, `${r.name} wrote:\n\n${body}\n\nAnswer here: ${appUrl()}/admin/shop-messages#m-${messageId}`,
+    { kind: 'shop_message_reply', logOnly: r.slug.startsWith('demo-') });
+}
