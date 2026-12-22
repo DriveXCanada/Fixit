@@ -5,7 +5,7 @@ import { AutoRefresh, Countdown } from '@/components/live';
 import { SiteHeader } from '@/components/site-header';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { bookingWhen, formatDateTime, formatTime, money, withHst, ymd } from '@/lib/time';
+import { bookingWhen, formatDateTime, formatTime, formatWhen, money, withHst, ymd } from '@/lib/time';
 import { answerTimeChange, answerUpdate, cancelBooking, takeSuggestedTime } from './actions';
 
 export const metadata = { title: 'Your booking · Squeeze-In', robots: { index: false } };
@@ -105,7 +105,7 @@ export default async function StatusPage({
         {extras.ready_at && ['confirmed', 'completed'].includes(b.status) && (
           <div role="status" className="rounded-lg bg-green-600 px-4 py-4 text-white">
             <p className="font-display text-2xl uppercase tracking-wide">Your car is ready</p>
-            <p>Ready for pickup since {formatTime(extras.ready_at)}. Call {formatPhone(b.shop_phone)} if you need anything.</p>
+            <p>Ready for pickup since {formatWhen(extras.ready_at)}. Call {formatPhone(b.shop_phone)} if you need anything.</p>
           </div>
         )}
         <section className="card space-y-1">
@@ -156,7 +156,7 @@ export default async function StatusPage({
                 )}
                 {u.response && (
                   <p className={`text-sm font-semibold ${u.response === 'approved' ? 'text-green-700' : 'text-slate-700'}`}>
-                    You {u.response === 'approved' ? 'approved this' : 'said no to this'} at {formatTime(u.responded_at!)}.
+                    You {u.response === 'approved' ? 'approved this' : 'said no to this'} at {formatWhen(u.responded_at!)}.
                   </p>
                 )}
               </article>

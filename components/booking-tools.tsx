@@ -1,6 +1,6 @@
 import { ActionForm } from '@/components/action-form';
 import type { DriverText, InboxRow, ShopUpdate } from '@/lib/portal-data';
-import { bookingWhenShort, formatDateTime, formatTime, money, withHst, ymd } from '@/lib/time';
+import { bookingWhenShort, formatDateTime, formatWhen, money, withHst, ymd } from '@/lib/time';
 import { cancelBookingByShop, finishBooking, markReady, proposeNewTime, sendUpdate, withdrawTimeChange } from '@/app/shop/actions';
 
 /** Shop tools on an accepted booking: "car's ready", and updates with photos / approval. */
@@ -30,7 +30,7 @@ export function BookingTools({ r, updates, texts = [] }: { r: InboxRow; updates:
         <ul className="space-y-2">
           {updates.map((u) => (
             <li key={u.id} className="rounded-md bg-slate-50 px-3 py-2 text-sm">
-              <p><span className="text-slate-500">{formatTime(u.created_at)} · You sent:</span> {u.message}</p>
+              <p><span className="text-slate-500">{formatWhen(u.created_at)} · You sent:</span> {u.message}</p>
               {u.photo_ids.length > 0 && (
                 <div className="mt-2 flex gap-2">
                   {u.photo_ids.map((id) => (
@@ -42,8 +42,8 @@ export function BookingTools({ r, updates, texts = [] }: { r: InboxRow; updates:
               {u.price_cents != null && <p className="mt-1">Extra: {money(u.price_cents)} + HST ({money(withHst(u.price_cents))} incl. HST, as the driver sees it)</p>}
               {u.needs_approval && (
                 <p className={`mt-1 font-semibold ${u.response === 'approved' ? 'text-green-700' : u.response === 'declined' ? 'text-red-700' : 'text-amber-700'}`}>
-                  {u.response === 'approved' ? `✓ Driver approved at ${formatTime(u.responded_at!)}`
-                    : u.response === 'declined' ? `✗ Driver said no at ${formatTime(u.responded_at!)}`
+                  {u.response === 'approved' ? `✓ Driver approved at ${formatWhen(u.responded_at!)}`
+                    : u.response === 'declined' ? `✗ Driver said no at ${formatWhen(u.responded_at!)}`
                     : 'Waiting for the driver to answer…'}
                 </p>
               )}
@@ -59,7 +59,7 @@ export function BookingTools({ r, updates, texts = [] }: { r: InboxRow; updates:
       )}
       <div className="flex flex-wrap items-start gap-2">
         {r.ready_at ? (
-          <p className="rounded-md bg-green-50 px-3 py-2 text-sm font-semibold text-green-800">✓ Driver told it&apos;s ready ({formatTime(r.ready_at)})</p>
+          <p className="rounded-md bg-green-50 px-3 py-2 text-sm font-semibold text-green-800">✓ Driver told it&apos;s ready ({formatWhen(r.ready_at)})</p>
         ) : today ? (
           <ActionForm action={markReady.bind(null, r.id)} submitLabel="Car's ready: text the driver"
                       variant="secondary" pendingLabel="Texting…" className="space-y-2" />

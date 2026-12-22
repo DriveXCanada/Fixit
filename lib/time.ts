@@ -131,3 +131,8 @@ export function bookingWhenShort(b: WhenFields): string {
   }
   return formatDateTime(b.start_at);
 }
+
+/** "5:47pm" today, otherwise "Mon, Dec 21, 5:47pm", so an older time never reads as today's. */
+export function formatWhen(d: Date | string): string {
+  return ymd(d) === ymd() ? formatTime(d) : formatDateTime(d);
+}
