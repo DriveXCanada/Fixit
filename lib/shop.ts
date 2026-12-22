@@ -1,4 +1,5 @@
 import 'server-only';
+import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { requireUser, type CurrentUser } from '@/lib/auth';
 import { withRole } from '@/lib/db';
@@ -38,6 +39,7 @@ export type PortalContext = { user: CurrentUser; shop: Shop | null };
 /** Signed-in user and their shop (read under RLS as that user). Redirects to login if signed out. */
 export const getPortalContext = cache(async (): Promise<PortalContext> => {
   const user = await requireUser();
+  if (user.must_change_password) redirect('/shop/password');
   const shop = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<Shop>(
       `select s.id, s.slug, s.name, s.address_line, s.city, s.province, s.postal_code, s.phone,

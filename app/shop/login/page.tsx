@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
 import { getCurrentUser } from '@/lib/auth';
 import { demoShopLogins } from '@/lib/demo';
+import { PAYMENT_EMAIL } from '@/lib/billing';
 import { demoLogIn, logIn } from '../actions';
 
 export const metadata = { title: 'Shop login · Squeeze-In' };
@@ -25,8 +26,8 @@ export default async function LoginPage() {
       <h1 className="mt-1 mb-6 text-3xl">Log in</h1>
       <ActionForm action={logIn} submitLabel="Log in" pendingLabel="Logging in…">
         <label className="block">
-          <span className="label">Email</span>
-          <input className="input" name="email" type="email" autoComplete="email" required />
+          <span className="label">Email or mobile number</span>
+          <input className="input" name="login" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
         </label>
         <label className="block">
           <span className="label">Password</span>
@@ -46,7 +47,10 @@ export default async function LoginPage() {
           </div>
         </section>
       )}
-      <p className="mt-6 text-sm text-slate-600">
+      <p className="mt-4 text-sm text-slate-600">
+        Forgot your password? Email {PAYMENT_EMAIL} or call us and we&apos;ll give you a temporary one.
+      </p>
+      <p className="mt-2 text-sm text-slate-600">
         New shop? <Link className="font-semibold underline" href="/shop/signup">Create an account</Link>
       </p>
     </main>

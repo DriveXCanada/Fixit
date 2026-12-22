@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { dbErrorMessage, type ActionResult } from '@/lib/action-result';
 import { requireAdmin } from '@/lib/admin';
+import { setTemporaryPassword } from '@/lib/auth';
+import { formatPhone } from '@/lib/format';
 import { withRole } from '@/lib/db';
 import { loadDemoData, removeDemoData } from '@/lib/demo';
 import { runScheduledJobs } from '@/lib/jobs';
@@ -147,4 +149,49 @@ export async function adminSetPaymentMethod(shopId: string, method: 'etransfer' 
   }
   await notifyPaymentMethodDecided(shopId, method !== null, asked);
   return done(method === null ? 'Declined. The shop has been told.' : 'Payment method changed. The shop has been told.');
+}
+
+/** Give the shop owner a temporary password (shown here once); they must pick a new one when they log in. */
+export async function adminResetPassword(shopId: string): Promise<ActionResult> {
+  await requireAdmin();
+  const owner = await withRole('app_service', null, async (db) =>
+    (await db.query<{ id: string; email: string | null; phone: string | null; slug: string }>(
+      `select u.id, u.email, u.phone, s.slug from public.shops s join public.users u on u.id = s.owner_user_id where s.id = $1`,
+      [shopId])).rows[0]);
+  if (!owner) return { error: 'Shop not found.' };
+  if (owner.slug.startsWith('demo-')) return { error: "Demo shops don't have passwords." };
+  const temp = await setTemporaryPassword(owner.id);
+  return done(`Temporary password for ${owner.email ?? formatPhone(owner.phone)}: ${temp}. ` +
+    "Give it to them; they'll choose their own when they log in. They've been logged out everywhere.");
+}
+
+/** Mark a shop's invoice for a finished month as paid (date, amount, how). */
+export async function markInvoicePaid(shopId: string, month: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  if (!/^\d{4}-\d{2}$/.test(month)) return { error: 'Unknown month.' };
+  const paidOn = str(form, 'paid_on');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { error: 'Enter the date it was paid.' };
+  const amount = Math.round(Number(str(form, 'amount').replace(/[$,\s]/g, '')) * 100);
+  if (!Number.isFinite(amount) || amount < 0 || amount > 100_000_000) return { error: 'Enter the amount paid, like 89.97.' };
+  const method = str(form, 'method');
+  if (!['etransfer', 'card', 'other'].includes(method)) return { error: 'Pick how it was paid.' };
+  try {
+    await withRole('app_authenticated', admin.id, (db) =>
+      db.query('select public.admin_mark_invoice_paid($1, $2::date, $3::date, $4, $5, $6)',
+        [shopId, `${month}-01`, paidOn, amount, method, str(form, 'note').slice(0, 300) || null]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  return done('Marked paid.');
+}
+
+export async function markInvoiceUnpaid(shopId: string, month: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  try {
+    await withRole('app_authenticated', admin.id, (db) =>
+      db.query('select public.admin_mark_invoice_unpaid($1, $2::date)', [shopId, `${month}-01`]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  return done('Marked unpaid.');
 }

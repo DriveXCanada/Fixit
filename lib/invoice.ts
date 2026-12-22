@@ -1,7 +1,8 @@
 import 'server-only';
 import PDFDocument from 'pdfkit';
 import {
-  CARD_FEE_LABEL, hstNumber, INVOICE_DUE_DAYS, invoiceTotals, PAYMENT_EMAIL, PAYMENT_METHOD_NAME, type PaymentMethod,
+  CARD_FEE_LABEL, hstNumber, INVOICE_DUE_DAYS, invoiceDates as invoiceDays, invoiceTotals, PAID_METHOD_NAME, PAYMENT_EMAIL,
+  PAYMENT_METHOD_NAME, type InvoicePayment, type PaymentMethod,
 } from '@/lib/billing';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
@@ -19,6 +20,7 @@ export type InvoiceData = {
   bookings: { start_at: string; job: string; vehicle: string | null; auto: boolean }[];
   featured: { half: 'full' | 'second'; price_cents: number } | null;
   unmarked: number;
+  paid: InvoicePayment | null;
 };
 
 /** Invoice data plus the logo, read with the caller's own rights (shop member or admin). */
@@ -26,7 +28,10 @@ export async function loadInvoice(userId: string, shopId: string, month: string)
   return withRole('app_authenticated', userId, async (db) => {
     const { rows: [r] } = await db.query<{ v: InvoiceData }>('select public.shop_invoice($1, $2::date) as v', [shopId, `${month}-01`]);
     const { rows: [logo] } = await db.query<{ mime: string; data: Buffer }>('select mime, data from public.shop_logo($1)', [shopId]);
-    return { data: r.v, logo: logo ?? null };
+    const { rows: [paid] } = await db.query<InvoicePayment>(
+      `select to_char(paid_on, 'YYYY-MM-DD') as paid_on, amount_cents, method, note
+         from public.invoice_payments where shop_id = $1 and month = $2::date`, [shopId, `${month}-01`]);
+    return { data: { ...r.v, paid: paid ?? null }, logo: logo ?? null };
   });
 }
 
@@ -38,12 +43,9 @@ const LINE = '#d9dde3';
 const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', month: 'short', day: 'numeric', year: 'numeric' });
 const shortFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', weekday: 'short', month: 'short', day: 'numeric' });
 
-/** The invoice is dated the 1st of the following month. */
 function invoiceDates(month: string) {
-  const [y, m] = month.split('-').map(Number);
-  const issued = new Date(Date.UTC(y, m, 1, 16)); // 1st of next month, midday Halifax
-  const due = new Date(issued.getTime() + INVOICE_DUE_DAYS * 86400000);
-  return { issued, due };
+  const d = invoiceDays(month);
+  return { issued: new Date(`${d.issued}T16:00:00Z`), due: new Date(`${d.due}T16:00:00Z`) };
 }
 
 export function invoiceIsFinal(month: string): boolean {
@@ -75,6 +77,13 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
 
   doc.font('Helvetica-Bold').fontSize(22).fillColor(final ? INK : ORANGE)
     .text(final ? 'INVOICE' : 'DRAFT', L, 40, { width: W, align: 'right' });
+  if (final && inv.paid) {
+    doc.save().rotate(-12, { origin: [R - 290, 60] });
+    doc.roundedRect(R - 350, 42, 130, 40, 6).lineWidth(3).strokeColor('#15803d').stroke();
+    doc.fillColor('#15803d').font('Helvetica-Bold').fontSize(22).text('PAID', R - 350, 48, { width: 130, align: 'center' });
+    doc.fontSize(8).text(`${dateFmt.format(new Date(`${inv.paid.paid_on}T16:00:00Z`))} · ${PAID_METHOD_NAME[inv.paid.method]}`, R - 350, 70, { width: 130, align: 'center' });
+    doc.restore();
+  }
   doc.font('Helvetica').fontSize(9).fillColor(GREY);
   const meta: [string, string][] = [
     ['Invoice #', inv.number],
@@ -147,7 +156,7 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
   y += 2;
   doc.rect(R - 340, y - 4, 340, 28).fill(INK);
   doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(13)
-    .text(final ? 'Total due (CAD)' : 'Total so far (CAD)', R - 330, y + 3, { width: 190, align: 'right' })
+    .text(!final ? 'Total so far (CAD)' : inv.paid ? 'Total paid (CAD)' : 'Total due (CAD)', R - 330, y + 3, { width: 190, align: 'right' })
     .text(money(t.total), R - 130, y + 3, { width: 122, align: 'right' });
   y += 44;
   if (!hst) {
@@ -164,7 +173,9 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
   const boxTop = y;
   const payLines: string[] = [];
   const ref = `Put ${inv.number} in the message.`;
-  if (inv.payment_method === 'etransfer') {
+  if (final && inv.paid) {
+    payLines.push(`Paid on ${dateFmt.format(new Date(`${inv.paid.paid_on}T16:00:00Z`))} (${money(inv.paid.amount_cents)}, ${PAID_METHOD_NAME[inv.paid.method]}). Thank you!`);
+  } else if (inv.payment_method === 'etransfer') {
     payLines.push(`Send an Interac e-Transfer of ${money(t.total)} to ${PAYMENT_EMAIL}. ${ref}`);
   } else if (inv.payment_method === 'card') {
     payLines.push(`We will charge ${money(t.total)} to the card you have on file with Squeeze-In, or email you a secure Square payment link. The total includes the ${CARD_FEE_LABEL} credit card fee.`);
@@ -173,8 +184,8 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
     payLines.push(`Interac e-Transfer: send ${money(t.total)} to ${PAYMENT_EMAIL}. ${ref}`);
     payLines.push(`Credit card: a ${CARD_FEE_LABEL} fee is added. Choose your payment method in the Squeeze-In shop portal.`);
   }
-  payLines.push(`Payment is due by ${dateFmt.format(due)}. Questions about this invoice: ${PAYMENT_EMAIL}, within ${INVOICE_DUE_DAYS} days of the invoice date.`);
-  doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text('How to pay', L + 14, y + 12);
+  if (!(final && inv.paid)) payLines.push(`Payment is due by ${dateFmt.format(due)}. Questions about this invoice: ${PAYMENT_EMAIL}, within ${INVOICE_DUE_DAYS} days of the invoice date.`);
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(final && inv.paid ? 'Payment' : 'How to pay', L + 14, y + 12);
   y += 28;
   doc.font('Helvetica').fontSize(9.5);
   for (const p of payLines) {

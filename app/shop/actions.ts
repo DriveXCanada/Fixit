@@ -7,8 +7,12 @@ import { AGREEMENT_VERSION } from '@/lib/agreement';
 import {
   checkLogin,
   endSession,
+  getCurrentUser,
   hashPassword,
   MIN_PASSWORD_LENGTH,
+  parseLogin,
+  passwordMatches,
+  setOwnPassword,
   startSession,
 } from '@/lib/auth';
 import { withRole } from '@/lib/db';
@@ -29,6 +33,7 @@ import { isPaymentMethod } from '@/lib/billing';
 import { processLogo } from '@/lib/logo';
 import { TERMS_VERSION } from '@/lib/terms';
 import { clock, parsePrice } from '@/lib/time';
+import { formatPhone as formatPhoneForEmail } from '@/lib/format';
 
 // ---------------------------------------------------------------------------
 // Profile fields shared by sign-up and the profile page
@@ -74,14 +79,23 @@ function readProfile(form: FormData): ProfileInput | { error: string } {
 // ---------------------------------------------------------------------------
 // Sign up, log in, log out
 // ---------------------------------------------------------------------------
+function passwordProblem(password: string): string | null {
+  if (password.length < MIN_PASSWORD_LENGTH) return `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`;
+  if (password.length > 72) return 'Use a password of 72 characters or fewer.';
+  return null;
+}
+
 export async function signUp(form: FormData): Promise<ActionResult> {
-  const email = normalizeEmail(str(form, 'email'));
+  // The login is one of: an email address or a mobile number (the shop picks).
+  const loginKind = str(form, 'login_kind') === 'phone' ? 'phone' : 'email';
+  const login = loginKind === 'phone' ? normalizePhone(str(form, 'login_phone')) : normalizeEmail(str(form, 'login_email'));
+  if (!login) return { error: loginKind === 'phone' ? 'Enter a valid 10-digit mobile number to log in with.' : 'Enter a valid email address to log in with.' };
+  const email = loginKind === 'email' ? login : null;
+  const loginPhone = loginKind === 'phone' ? login : null;
   const password = String(form.get('password') ?? '');
-  if (!email) return { error: 'Enter a valid email address.' };
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return { error: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.` };
-  }
-  if (password.length > 72) return { error: 'Use a password of 72 characters or fewer.' };
+  if (password !== String(form.get('password2') ?? password)) return { error: "The two passwords don't match." };
+  const pwErr = passwordProblem(password);
+  if (pwErr) return { error: pwErr };
   const profile = readProfile(form);
   if ('error' in profile) return profile;
   const paymentMethod = str(form, 'payment_method');
@@ -95,7 +109,7 @@ export async function signUp(form: FormData): Promise<ActionResult> {
     // New user + shop in one transaction. Runs as app_service because the
     // user does not exist (and so cannot be "signed in") until it commits.
     userId = await withRole('app_service', null, async (db) => {
-      const taken = await db.query('select 1 from public.users where email = $1', [email]);
+      const taken = await db.query('select 1 from public.users where email = $1 or phone = $2', [email, loginPhone]);
       if (taken.rowCount) throw Object.assign(new Error('email taken'), { emailTaken: true });
 
       const base = slugify(profile.name);
@@ -108,8 +122,8 @@ export async function signUp(form: FormData): Promise<ActionResult> {
       for (let i = 2; used.has(slug); i++) slug = `${base}-${i}`;
 
       const { rows } = await db.query<{ id: string }>(
-        'insert into public.users (email, password_hash) values ($1, $2) returning id',
-        [email, passwordHash],
+        'insert into public.users (email, phone, password_hash, password_changed_at) values ($1, $2, $3, now()) returning id',
+        [email, loginPhone, passwordHash],
       );
       const id = rows[0].id;
       // status defaults to 'pending'; the insert trigger makes this user the owner.
@@ -129,12 +143,12 @@ export async function signUp(form: FormData): Promise<ActionResult> {
     });
   } catch (err) {
     if ((err as { emailTaken?: boolean }).emailTaken || (err as { code?: string }).code === '23505') {
-      return { error: 'An account with that email already exists. Log in instead.' };
+      return { error: `An account with that ${loginKind === 'phone' ? 'mobile number' : 'email'} already exists. Log in instead.` };
     }
     return { error: dbErrorMessage(err) };
   }
 
-  await notifyAdminOfSignup(profile.name, email, profile.city, paymentMethod);
+  await notifyAdminOfSignup(profile.name, email ?? formatPhoneForEmail(loginPhone!), profile.city, paymentMethod);
   await startSession(userId);
   redirect('/shop');
 }
@@ -156,13 +170,14 @@ export async function acceptAgreement(): Promise<ActionResult> {
 }
 
 export async function logIn(form: FormData): Promise<ActionResult> {
-  const email = normalizeEmail(str(form, 'email'));
+  const login = str(form, 'login') || str(form, 'email');
   const password = String(form.get('password') ?? '');
-  if (!email || !password) return { error: 'Enter your email and password.' };
+  if (!login || !password) return { error: 'Enter your email or mobile number, and your password.' };
+  if (!parseLogin(login)) return { error: 'Enter the email address or 10-digit mobile number you log in with.' };
 
-  const result = await checkLogin(email, password);
+  const result = await checkLogin(login, password);
   if (result === 'locked') return { error: 'Too many failed attempts. Try again in 15 minutes.' };
-  if (!result) return { error: 'Email or password is incorrect.' };
+  if (!result) return { error: 'That login or password is incorrect.' };
 
   await startSession(result);
   redirect((await isAdmin(result)) ? '/admin' : '/shop');
@@ -791,7 +806,7 @@ export async function choosePaymentMethod(form: FormData): Promise<ActionResult>
     return { error: dbErrorMessage(err) };
   }
   revalidatePath('/shop', 'layout');
-  return { message: 'Saved. This is how you will pay each monthly invoice.' };
+  redirect('/shop/billing?method=saved#payment');
 }
 
 /** Ask Squeeze-In to switch the payment method, or withdraw the request (method = null). */
@@ -808,4 +823,35 @@ export async function requestPaymentMethodChange(method: 'etransfer' | 'card' | 
   if (method) await notifyPaymentChangeRequested(shop.id);
   revalidatePath('/shop', 'layout');
   return { message: method ? 'Request sent. We will let you know when it is changed.' : 'Request withdrawn.' };
+}
+
+// ---------------------------------------------------------------------------
+// Passwords
+// ---------------------------------------------------------------------------
+/** Profile → change password (needs the current one). */
+export async function changePassword(form: FormData): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) redirect('/shop/login');
+  const current = String(form.get('current') ?? '');
+  const next = String(form.get('password') ?? '');
+  if (next !== String(form.get('password2') ?? '')) return { error: "The two new passwords don't match." };
+  const pwErr = passwordProblem(next);
+  if (pwErr) return { error: pwErr };
+  if (!(await passwordMatches(user.id, current))) return { error: 'Your current password is incorrect.' };
+  if (current === next) return { error: 'Choose a password different from your current one.' };
+  await setOwnPassword(user.id, next);
+  return { message: 'Password changed. Other devices have been logged out.' };
+}
+
+/** After a temporary password: pick a new one (no current password needed; they just used the temporary one). */
+export async function setNewPassword(form: FormData): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) redirect('/shop/login');
+  const next = String(form.get('password') ?? '');
+  if (next !== String(form.get('password2') ?? '')) return { error: "The two passwords don't match." };
+  const pwErr = passwordProblem(next);
+  if (pwErr) return { error: pwErr };
+  if (await passwordMatches(user.id, next)) return { error: 'Choose a new password, not the temporary one.' };
+  await setOwnPassword(user.id, next);
+  redirect((await isAdmin(user.id)) ? '/admin' : '/shop');
 }

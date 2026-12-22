@@ -6,7 +6,7 @@ import { formatPhone } from '@/lib/format';
 import { LogoUpload } from '@/components/logo-upload';
 import { PAYMENT_METHOD_NAME, type PaymentMethod } from '@/lib/billing';
 import { formatDateTime, formatMonth, money, monthKey } from '@/lib/time';
-import { adminRemoveLogo, adminSetPaymentMethod, adminUploadLogo, setShopStatus } from '../actions';
+import { adminRemoveLogo, adminResetPassword, adminSetPaymentMethod, adminUploadLogo, setShopStatus } from '../actions';
 
 type Row = {
   id: string; name: string; slug: string; city: string; phone: string; billing_email: string; status: string;
@@ -14,6 +14,7 @@ type Row = {
   pending_requests: number; unmarked: number;
   agreement_version: string | null; agreement_accepted_at: Date | null;
   stars: string | null; rated_visits: number | null;
+  must_change_password: boolean;
   logo_updated_at: Date | null; payment_method: PaymentMethod | null;
   payment_method_request: PaymentMethod | null; payment_method_requested_at: Date | null;
 };
@@ -22,7 +23,7 @@ export default async function AdminShops() {
   const admin = await requireAdmin();
   const shops = await withRole('app_authenticated', admin.id, async (db) => {
     const { rows } = await db.query<Row>(
-      `select s.id, s.name, s.slug, s.city, s.phone, s.billing_email, s.status, u.email as owner_email, s.created_at,
+      `select s.id, s.name, s.slug, s.city, s.phone, s.billing_email, s.status, coalesce(u.email, u.phone) as owner_email, u.must_change_password, s.created_at,
               s.agreement_version, s.agreement_accepted_at,
               s.logo_updated_at, s.payment_method, s.payment_method_request, s.payment_method_requested_at,
               r.stars, r.completed_visits as rated_visits,
@@ -55,7 +56,7 @@ export default async function AdminShops() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <a href={`/s/${s.slug}`} className="text-lg font-semibold hover:underline">{s.name}</a>
-              <p className="text-sm text-slate-600">{s.city} · {formatPhone(s.phone)} · login {s.owner_email} · billing {s.billing_email}</p>
+              <p className="text-sm text-slate-600">{s.city} · {formatPhone(s.phone)} · login {s.owner_email.startsWith('+') ? formatPhone(s.owner_email) : s.owner_email} · billing {s.billing_email}</p>
             </div>
             <Pill status={s.status} map={SHOP_STATUS} />
           </div>
@@ -97,6 +98,17 @@ export default async function AdminShops() {
               <a className="underline" href={`/admin/invoice/${s.id}/${thisMonth}?view=1`} target="_blank">{formatMonth(thisMonth)} (draft)</a>
             </span>
           </div>
+          {!s.slug.startsWith('demo-') && (
+            <details>
+              <summary className="cursor-pointer text-sm underline">
+                Password{s.must_change_password && <span className="ml-1 font-semibold text-amber-700">(temporary password not changed yet)</span>}
+              </summary>
+              <div className="mt-2 space-y-1 text-sm">
+                <p className="text-slate-600">Makes a temporary password and shows it here once. The owner is logged out and picks a new password when they log in with it.</p>
+                <ActionForm action={adminResetPassword.bind(null, s.id)} submitLabel="Reset with a temporary password" variant="secondary" pendingLabel="Resetting…" className="space-y-2" />
+              </div>
+            </details>
+          )}
           <details>
             <summary className="cursor-pointer text-sm underline">Logo</summary>
             <div className="mt-2">

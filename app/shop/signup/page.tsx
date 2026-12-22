@@ -6,7 +6,8 @@ import { ProfileFields } from '@/components/profile-fields';
 import { PaymentMethodChoice } from '@/components/payment-method-choice';
 import { AgreementText } from '@/components/agreement-text';
 import { TermsNotice } from '@/components/terms';
-import { getCurrentUser, MIN_PASSWORD_LENGTH } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
+import { LoginChoice, NewPasswordFields } from '@/components/login-fields';
 import { signUp } from '../actions';
 
 export const metadata = { title: 'Shop sign-up · Squeeze-In' };
@@ -28,16 +29,8 @@ export default async function SignUpPage() {
       <ActionForm action={signUp} submitLabel="Approve agreement & submit for review" pendingLabel="Creating account…">
         <fieldset className="space-y-4">
           <legend className="mb-2 text-lg font-semibold">Your login</legend>
-          <label className="block">
-            <span className="label">Email</span>
-            <input className="input" name="email" type="email" autoComplete="email" required />
-          </label>
-          <label className="block">
-            <span className="label">Password</span>
-            <input className="input" name="password" type="password" autoComplete="new-password"
-                   minLength={MIN_PASSWORD_LENGTH} maxLength={72} required />
-            <span className="hint">At least {MIN_PASSWORD_LENGTH} characters.</span>
-          </label>
+          <LoginChoice />
+          <NewPasswordFields />
         </fieldset>
         <fieldset className="space-y-4 pt-2">
           <legend className="mb-2 text-lg font-semibold">Your shop</legend>

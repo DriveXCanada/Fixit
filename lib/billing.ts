@@ -33,3 +33,29 @@ export function invoiceTotals(subtotalCents: number, method: PaymentMethod | nul
 export function isPaymentMethod(v: unknown): v is PaymentMethod {
   return v === 'etransfer' || v === 'card';
 }
+
+/** Invoices are dated the 1st of the following month and due INVOICE_DUE_DAYS later (YYYY-MM-DD, Halifax). */
+export function invoiceDates(month: string): { issued: string; due: string } {
+  const [y, m] = month.split('-').map(Number);
+  const issued = new Date(Date.UTC(y, m, 1));
+  const due = new Date(issued.getTime() + INVOICE_DUE_DAYS * 86400000);
+  return { issued: issued.toISOString().slice(0, 10), due: due.toISOString().slice(0, 10) };
+}
+
+export type InvoicePayment = { paid_on: string; amount_cents: number; method: 'etransfer' | 'card' | 'other'; note: string | null };
+
+export type InvoiceStatus =
+  | { kind: 'draft' } | { kind: 'nothing' } | { kind: 'paid'; paid_on: string }
+  | { kind: 'due'; due: string } | { kind: 'overdue'; due: string };
+
+/** today: Halifax YYYY-MM-DD; thisMonth: Halifax YYYY-MM. */
+export function invoiceStatus(month: string, totalCents: number, paid: InvoicePayment | null | undefined,
+                              today: string, thisMonth: string): InvoiceStatus {
+  if (month >= thisMonth) return { kind: 'draft' };
+  if (paid) return { kind: 'paid', paid_on: paid.paid_on };
+  if (totalCents <= 0) return { kind: 'nothing' };
+  const { due } = invoiceDates(month);
+  return today > due ? { kind: 'overdue', due } : { kind: 'due', due };
+}
+
+export const PAID_METHOD_NAME: Record<InvoicePayment['method'], string> = { etransfer: 'e-Transfer', card: 'card', other: 'other' };

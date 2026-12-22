@@ -1,18 +1,20 @@
 import { ActionForm } from '@/components/action-form';
+import { InvoiceStatusPill } from '@/components/invoice-status';
 import { PaymentMethodChoice } from '@/components/payment-method-choice';
 import {
-  CARD_FEE_LABEL, hstNumber, invoiceTotals, PAYMENT_EMAIL, PAYMENT_METHOD_NAME, type PaymentMethod,
+  CARD_FEE_LABEL, hstNumber, invoiceStatus, invoiceTotals, PAYMENT_EMAIL, PAYMENT_METHOD_NAME, type InvoicePayment, type PaymentMethod,
 } from '@/lib/billing';
 import { withRole } from '@/lib/db';
 import { getPortalContext } from '@/lib/shop';
-import { formatDateTime, formatMonth, HST_LABEL, money } from '@/lib/time';
+import { formatDateTime, formatMonth, HST_LABEL, money, monthKey, ymd } from '@/lib/time';
 import { choosePaymentMethod, requestPaymentMethodChange } from '../../actions';
 
 export const metadata = { title: 'Monthly totals · Squeeze-In' };
 
 type Month = { month: string; completed: number; no_show: number; unmarked: number; featured_half: string | null; featured_cents: number };
 
-export default async function MonthlyTotalsPage() {
+export default async function MonthlyTotalsPage({ searchParams }: { searchParams: Promise<{ method?: string }> }) {
+  const { method: saved } = await searchParams;
   const { user, shop } = await getPortalContext();
   if (!shop) return null;
   const months = await withRole('app_authenticated', user.id, async (db) => {
@@ -41,6 +43,12 @@ export default async function MonthlyTotalsPage() {
     return rows;
   });
 
+  const payments = await withRole('app_authenticated', user.id, async (db) =>
+    new Map((await db.query<InvoicePayment & { month: string }>(
+      `select to_char(month, 'YYYY-MM') as month, to_char(paid_on, 'YYYY-MM-DD') as paid_on, amount_cents, method, note
+         from public.invoice_payments where shop_id = $1`, [shop.id])).rows.map((p) => [p.month, p])));
+  const today = ymd();
+  const thisMonth = monthKey(0);
   const method = shop.payment_method;
   const other: PaymentMethod = method === 'card' ? 'etransfer' : 'card';
   const owner = shop.role === 'owner';
@@ -57,6 +65,11 @@ export default async function MonthlyTotalsPage() {
         </p>
       </div>
 
+      {saved === 'saved' && (
+        <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-green-900">
+          Saved. This is how you will pay each monthly invoice. To change it later, use the button below and we&apos;ll switch it for you.
+        </p>
+      )}
       <section className="card space-y-3" id="payment">
         <h2 className="text-lg font-semibold">How you pay</h2>
         {!method ? (
@@ -109,6 +122,7 @@ export default async function MonthlyTotalsPage() {
                 return (
                   <>
                     <p className="text-lg font-semibold">{money(t.total)}</p>
+                    <InvoiceStatusPill s={invoiceStatus(m.month, t.total, payments.get(m.month), today, thisMonth)} paid={payments.get(m.month)} />
                     {(t.hst > 0 || t.cardFee > 0) && (
                       <p className="text-xs text-slate-500">
                         {money(t.subtotal)}{t.hst > 0 && ` + ${money(t.hst)} ${HST_LABEL}`}{t.cardFee > 0 && ` + ${money(t.cardFee)} card fee`}

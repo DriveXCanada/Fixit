@@ -44,6 +44,19 @@ Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (10+ characters) in the Railway app servi
 On the next start that login becomes an admin. Log in at `/shop/login` with it; admins land on
 `/admin`. Changing `ADMIN_PASSWORD` and redeploying resets the password.
 
+## Shop logins and passwords
+
+At sign-up the shop picks its username: an **email address** or a **mobile number** (it still
+gives a billing email for invoices). The login page takes either one. Passwords are 10+
+characters, typed twice.
+
+- **Change password:** Profile → Login & password (needs the current one). Other devices are
+  logged out.
+- **Reset (admin):** Admin → Shops → Password → **Reset with a temporary password**. The temporary
+  password is shown on screen once; give it to the shop. They're logged out everywhere, and when
+  they log in with it they must choose their own before they can use the portal.
+- Forgot password: the login page tells shops to contact you, and you reset it as above.
+
 ## New shops and the service agreement
 
 Sign-up shows the service agreement (`lib/agreement.ts`) and requires the "I approve the service
@@ -212,6 +225,14 @@ month is marked DRAFT). It's dated the 1st of the next month, due in 7 days, num
 `HST_NUMBER` is set), the 3% card fee for card payers, and how to pay. You can open any shop's
 invoice from Admin → Shops or Admin → Monthly reports (PDF column). The reports page and CSV also
 show each shop's method, HST, card fee and total due.
+
+**Marking invoices paid.** Admin → **Invoices** lists every finished invoice not marked paid
+(oldest first, overdue in red; the nav badge counts overdue ones), with the total outstanding.
+**Mark paid** records the date, amount (filled in with the amount due), how (e-Transfer, card or
+other) and an optional note such as the e-Transfer reference. Below that, any month's invoices
+for every shop, with **Mark unpaid** to undo. Shops see Paid / Unpaid / Overdue on each month of
+their Monthly totals, and a paid invoice's PDF gets a PAID stamp. Demo shops are left out of the
+unpaid list.
 
 **Card payments.** No card details are taken by this app. Charge card shops in Square: send a
 Square invoice or payment link; when the shop pays it they can save the card on file in Square,

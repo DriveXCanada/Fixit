@@ -1,16 +1,17 @@
 import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
 import { LogoUpload } from '@/components/logo-upload';
+import { NewPasswordFields } from '@/components/login-fields';
 import { appUrl } from '@/lib/config';
 import { getPortalContext } from '@/lib/shop';
 import { dropoffText, WEEKDAYS, weekdaysText } from '@/lib/time';
 import { formatPhone } from '@/lib/format';
-import { removeLogo, resetCalendarLink, updateDropoff, updateProfile, updateTextAlerts, uploadLogo } from '../../actions';
+import { changePassword, removeLogo, resetCalendarLink, updateDropoff, updateProfile, updateTextAlerts, uploadLogo } from '../../actions';
 
 export const metadata = { title: 'Profile · Squeeze-In' };
 
 export default async function ProfilePage() {
-  const { shop } = await getPortalContext();
+  const { user, shop } = await getPortalContext();
   if (!shop) return null;
   const isOwner = shop.role === 'owner';
 
@@ -27,6 +28,20 @@ export default async function ProfilePage() {
           <div className="space-y-4"><ProfileFields shop={shop} disabled /></div>
         )}
       </div>
+
+      <section id="password" className="card space-y-3">
+        <h2 className="font-display text-xl uppercase tracking-wide">Login &amp; password</h2>
+        <p className="text-sm text-slate-600">
+          You log in with <strong>{user.email ?? formatPhone(user.phone)}</strong>. To change that, contact Squeeze-In.
+        </p>
+        <ActionForm action={changePassword} submitLabel="Change password" pendingLabel="Saving…" resetOnSuccess className="space-y-3">
+          <label className="block">
+            <span className="label">Current password</span>
+            <input className="input" name="current" type="password" autoComplete="current-password" required />
+          </label>
+          <NewPasswordFields label="New password" />
+        </ActionForm>
+      </section>
 
       <section id="logo" className="card space-y-3">
         <h2 className="font-display text-xl uppercase tracking-wide">Logo</h2>
