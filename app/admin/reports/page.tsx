@@ -73,6 +73,9 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
               <th className="px-3 py-2 text-right">Bookings</th>
               <th className="px-3 py-2 text-right">Featured</th>
               <th className="px-3 py-2 text-right">Total</th>
+              <th className="px-3 py-2">Pays by</th>
+              <th className="px-3 py-2 text-right">Due</th>
+              <th className="px-3 py-2">Invoice</th>
               <th className="px-3 py-2 text-right">No-shows</th>
               <th className="px-3 py-2 text-right">Disputed</th>
               <th className="px-3 py-2 text-right">Not marked</th>
@@ -83,7 +86,7 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
           </thead>
           <tbody className="divide-y divide-slate-100">
             {shown.length === 0 && (
-              <tr><td colSpan={11} className="px-3 py-6 text-center text-slate-500">No bookings this month.</td></tr>
+              <tr><td colSpan={14} className="px-3 py-6 text-center text-slate-500">No bookings this month.</td></tr>
             )}
             {shown.map((r) => (
               <tr key={r.shop_id}>
@@ -96,6 +99,9 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
                 <td className="px-3 py-2 text-right">{money(r.fee_cents)}</td>
                 <td className="px-3 py-2 text-right">{r.featured ? <>{money(r.featured_cents)}<span className="block text-xs text-slate-500">{r.featured === 'full' ? 'full month' : 'from 15th'}</span></> : '—'}</td>
                 <td className="px-3 py-2 text-right font-semibold">{money(r.total_cents)}</td>
+                <td className="px-3 py-2">{r.payment_method === 'card' ? 'Card (+3%)' : r.payment_method === 'etransfer' ? 'e-Transfer' : <span className="text-red-700">not chosen</span>}</td>
+                <td className="px-3 py-2 text-right font-semibold">{money(r.due_cents)}</td>
+                <td className="px-3 py-2"><a className="whitespace-nowrap underline" href={`/admin/invoice/${r.shop_id}/${month}?view=1`} target="_blank">PDF</a></td>
                 <td className="px-3 py-2 text-right">{r.no_show}</td>
                 <td className={`px-3 py-2 text-right ${r.disputes ? 'font-semibold text-red-700' : ''}`}>{r.disputes}</td>
                 <td className={`px-3 py-2 text-right ${r.unmarked ? 'font-semibold text-amber-700' : ''}`}>{r.unmarked}</td>
@@ -113,6 +119,9 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
                 <td className="px-3 py-2 text-right">{money(t.fee_cents)}</td>
                 <td className="px-3 py-2 text-right">{money(t.featured_cents)}</td>
                 <td className="px-3 py-2 text-right">{money(t.total_cents)}</td>
+                <td className="px-3 py-2"></td>
+                <td className="px-3 py-2 text-right">{money(t.due_cents)}</td>
+                <td className="px-3 py-2"></td>
                 <td className="px-3 py-2 text-right">{t.no_show}</td>
                 <td className="px-3 py-2 text-right">{t.disputes}</td>
                 <td className="px-3 py-2 text-right">{t.unmarked}</td>

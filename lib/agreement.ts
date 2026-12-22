@@ -2,7 +2,7 @@
 // stored with this version. Change VERSION whenever the text changes, so
 // it's clear which wording each shop agreed to.
 
-export const AGREEMENT_VERSION = '2026-12-22';
+export const AGREEMENT_VERSION = '2026-12-23';
 
 export const AGREEMENT_TITLE = 'Squeeze-In Shop Service Agreement';
 
@@ -23,8 +23,10 @@ export const AGREEMENT_SECTIONS: { heading: string; body: string[] }[] = [
   {
     heading: '3. Invoices and payment terms',
     body: [
-      'Squeeze-In will send you an invoice each month for the completed bookings of the previous month, to the billing email on your account.',
-      'Payment is due within 7 days of the invoice date. Invoices are paid directly to Squeeze-In by the method shown on the invoice; no payments are processed through this website.',
+      'Squeeze-In will issue an invoice dated the 1st of each month for the previous month\'s completed bookings and any featured placement. You can download each invoice from the shop portal, and Squeeze-In may also email it to the billing email on your account.',
+      'You choose how you pay when you sign up: Interac e-Transfer to info@drivexcanada.com, or credit card. Credit card payments carry a 3% card processing fee, which is added to the invoice. Your payment method stays the same unless you ask Squeeze-In to change it and Squeeze-In confirms the change.',
+      'If you pay by credit card, you authorize Squeeze-In to charge the card you keep on file with its payment processor (Square) for each invoice total, including the card fee, on or after the invoice date. Squeeze-In may instead send you a secure payment link. Your card details are held by Square, not by Squeeze-In, and you may withdraw this authorization by switching to e-Transfer.',
+      'Payment is due within 7 days of the invoice date. No payments are processed through this website.',
       'If an invoice is unpaid after its due date, Squeeze-In may pause your listing until it is paid. Questions about an invoice must be raised within the same 7 days.',
     ],
   },

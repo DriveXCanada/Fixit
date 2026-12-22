@@ -263,14 +263,15 @@ export async function notifyFeedbackRequest(bookingId: string): Promise<void> {
 }
 
 /** Email the admin (ADMIN_EMAIL) that a new shop is waiting for review. Never blocks sign-up. */
-export async function notifyAdminOfSignup(shopName: string, ownerEmail: string, city: string): Promise<void> {
+export async function notifyAdminOfSignup(shopName: string, ownerEmail: string, city: string, paymentMethod?: string): Promise<void> {
   const admin = process.env.ADMIN_EMAIL?.trim();
   if (!admin) return;
   try {
     await sendEmail(
       admin,
       `New shop to review: ${shopName}`,
-      `${shopName} (${city}) signed up with ${ownerEmail} and approved the service agreement.\n\n` +
+      `${shopName} (${city}) signed up with ${ownerEmail} and approved the service agreement.\n` +
+        (paymentMethod ? `They will pay by ${paymentMethod === 'card' ? 'credit card (3% fee). Send them a Square link to save a card on file.' : 'Interac e-Transfer.'}\n` : '') + '\n' +
         `Review and approve it here: ${appUrl()}/admin/shops`,
       { kind: 'shop_signup' },
     );
@@ -437,4 +438,36 @@ export async function notifyTimeChangedByShop(bookingId: string): Promise<void> 
     `Squeeze-In: as you arranged with ${b.shop_name}, your ${b.job_name} is now ${bookingWhenShort(b)}. ` +
       `Details or cancel: ${statusUrl(b)}`,
     { bookingId: b.id, logOnly: isDemo(b), kind: 'time_changed_by_shop' });
+}
+
+async function loadShopBasics(shopId: string) {
+  return withRole('app_service', null, async (db) =>
+    (await db.query<{ name: string; slug: string; billing_email: string; payment_method: string | null; payment_method_request: string | null }>(
+      'select name, slug, billing_email, payment_method, payment_method_request from public.shops where id = $1', [shopId])).rows[0]);
+}
+const METHOD_TEXT: Record<string, string> = { etransfer: 'Interac e-Transfer', card: 'credit card (3% fee)' };
+
+/** A shop asked to switch how it pays: email the admin. */
+export async function notifyPaymentChangeRequested(shopId: string): Promise<void> {
+  const s = await loadShopBasics(shopId);
+  const admin = process.env.ADMIN_EMAIL?.trim();
+  if (!s?.payment_method_request || !admin) return;
+  await sendEmail(admin, `Payment method change: ${s.name}`,
+    `${s.name} asked to switch from ${METHOD_TEXT[s.payment_method ?? ''] ?? 'none'} to ${METHOD_TEXT[s.payment_method_request]}.\n\n` +
+      `Approve or decline: ${appUrl()}/admin/shops`,
+    { kind: 'payment_change_requested', logOnly: s.slug.startsWith('demo-') });
+}
+
+/** The admin approved or declined the change (or set it): tell the shop. */
+export async function notifyPaymentMethodDecided(shopId: string, approved: boolean, asked: string | null): Promise<void> {
+  const s = await loadShopBasics(shopId);
+  if (!s) return;
+  const title = approved
+    ? `Your invoices will now be paid by ${METHOD_TEXT[s.payment_method ?? ''] ?? s.payment_method}.`
+    : `Your request to pay by ${METHOD_TEXT[asked ?? ''] ?? asked} wasn't approved. Your payment method stays ${METHOD_TEXT[s.payment_method ?? ''] ?? 'the same'}.`;
+  await withRole('app_service', null, (db) =>
+    db.query(`insert into public.shop_notifications (shop_id, kind, title, link) values ($1, 'billing', $2, '/shop/billing')`,
+      [shopId, title]));
+  await sendEmail(s.billing_email, 'Your Squeeze-In payment method', `${title}\n\nDetails: ${appUrl()}/shop/billing`,
+    { kind: approved ? 'payment_method_changed' : 'payment_change_declined', logOnly: s.slug.startsWith('demo-') });
 }

@@ -322,6 +322,12 @@ export async function loadDemoData(): Promise<void> {
               ($2, (date_trunc('month', now() at time zone 'America/Halifax') + interval '1 month')::date, 'second', 4999, 'requested',
                now() - interval '2 hours', null)`,
       [ids.harbourview.shop, ids.lakeside.shop]);
+    // Payment methods: Harbourview pays by e-transfer; Lakeside by card and asking to switch.
+    await db.query(`update public.shops set payment_method = 'etransfer', payment_method_set_at = now() - interval '30 days' where id = $1`,
+      [ids.harbourview.shop]);
+    await db.query(`update public.shops set payment_method = 'card', payment_method_set_at = now() - interval '30 days',
+                           payment_method_request = 'etransfer', payment_method_requested_at = now() - interval '1 hour' where id = $1`,
+      [ids.lakeside.shop]);
     // Alert sign-ups for the admin Alerts page.
     for (const [i, postal] of ['B3H 1A1', 'B2Y 3K4', 'B4A 2C8'].entries()) {
       await db.query(`insert into public.season_alerts (phone, postal_code, consent_at) values ($1, $2, now() - interval '3 days')

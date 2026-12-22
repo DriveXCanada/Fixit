@@ -7,7 +7,8 @@ import { ShopRatingBadge } from '@/components/shop-rating';
 import { ratingsFor } from '@/lib/public-data';
 import { withRole } from '@/lib/db';
 import { formatLongDay, money } from '@/lib/time';
-import { acceptAgreement, postFreeNow } from '../actions';
+import { acceptAgreement, choosePaymentMethod, postFreeNow } from '../actions';
+import { PaymentMethodChoice } from '@/components/payment-method-choice';
 import { portalCounts } from '@/lib/portal-data';
 import { getPortalContext } from '@/lib/shop';
 
@@ -72,9 +73,11 @@ export default async function OverviewPage() {
         <section className="card space-y-3 border-amber-400">
           <h2 className="font-semibold">We&apos;ve updated the service agreement</h2>
           <p className="text-sm text-slate-700">
-            <strong>What changed:</strong> any accepted booking not marked Completed or No-show by 10pm on the day of the
-            appointment is marked Completed automatically and billed $4.99. If the driver didn&apos;t show, you can change it
-            to No-show within 3 days. Cancelled bookings aren&apos;t billed.
+            <strong>What changed:</strong> you choose how you pay your monthly invoice: Interac e-Transfer to
+            info@drivexcanada.com (no fee) or credit card (a 3% card fee is added; we charge the card you keep on file with
+            Square, or send a payment link). Your method stays the same unless you ask us to change it. Invoices can be
+            downloaded each month from Monthly totals. Also: accepted bookings not marked by 10pm on the day are marked
+            Completed automatically (you can change one to No-show within 3 days).
           </p>
           <details>
             <summary className="cursor-pointer text-sm underline">Read the full agreement</summary>
@@ -87,6 +90,15 @@ export default async function OverviewPage() {
           ) : (
             <p className="text-sm font-medium">Ask the shop owner to log in and approve it.</p>
           )}
+        </section>
+      )}
+      {!shop.payment_method && shop.role === 'owner' && (
+        <section className="card space-y-3 border-brand">
+          <h2 className="font-semibold">How will you pay your monthly invoice?</h2>
+          <ActionForm action={choosePaymentMethod} submitLabel="Save payment method" pendingLabel="Saving…" className="space-y-3">
+            <PaymentMethodChoice />
+            <p className="hint">This stays your payment method unless you ask us to change it.</p>
+          </ActionForm>
         </section>
       )}
       {live.pending > 0 && (

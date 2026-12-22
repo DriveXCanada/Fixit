@@ -23,8 +23,10 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyAdminOfSignup, notifyConfirmed, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
+import { notifyAdminOfSignup, notifyConfirmed, notifyPaymentChangeRequested, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
+import { isPaymentMethod } from '@/lib/billing';
+import { processLogo } from '@/lib/logo';
 import { TERMS_VERSION } from '@/lib/terms';
 import { clock, parsePrice } from '@/lib/time';
 
@@ -82,6 +84,8 @@ export async function signUp(form: FormData): Promise<ActionResult> {
   if (password.length > 72) return { error: 'Use a password of 72 characters or fewer.' };
   const profile = readProfile(form);
   if ('error' in profile) return profile;
+  const paymentMethod = str(form, 'payment_method');
+  if (!isPaymentMethod(paymentMethod)) return { error: 'Choose how you will pay your monthly invoice.' };
   if (form.get('agree') !== 'yes') return { error: 'Please read and approve the service agreement to continue.' };
 
   const passwordHash = await hashPassword(password);
@@ -113,12 +117,13 @@ export async function signUp(form: FormData): Promise<ActionResult> {
         `insert into public.shops (owner_user_id, slug, name, address_line, city, postal_code, phone,
                                    hours, makes_serviced, billing_email, notify_sms_phone, lat, lng,
                                    agreement_version, agreement_accepted_at, agreement_accepted_by,
-                                   terms_version, terms_accepted_at, terms_accepted_by, location_source, location_checked_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1, $15, now(), $1, $16, now())`,
+                                   terms_version, terms_accepted_at, terms_accepted_by, location_source, location_checked_at,
+                                   payment_method, payment_method_set_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1, $15, now(), $1, $16, now(), $17, now())`,
         [id, slug, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
          profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, AGREEMENT_VERSION, TERMS_VERSION,
-         point ? (point.precise ? 'address' : 'postal') : null],
+         point ? (point.precise ? 'address' : 'postal') : null, paymentMethod],
       );
       return id;
     });
@@ -129,7 +134,7 @@ export async function signUp(form: FormData): Promise<ActionResult> {
     return { error: dbErrorMessage(err) };
   }
 
-  await notifyAdminOfSignup(profile.name, email, profile.city);
+  await notifyAdminOfSignup(profile.name, email, profile.city, paymentMethod);
   await startSession(userId);
   redirect('/shop');
 }
@@ -740,4 +745,67 @@ export async function checkInBooking(bookingId: string, undo = false): Promise<A
   }
   revalidatePath('/shop', 'layout');
   return {};
+}
+
+// ---------------------------------------------------------------------------
+// Logo and payment method
+// ---------------------------------------------------------------------------
+export async function uploadLogo(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can change the logo.' };
+  const file = form.get('logo');
+  if (!(file instanceof File) || file.size === 0) return { error: 'Choose an image file for your logo.' };
+  const logo = await processLogo(file);
+  if ('error' in logo) return logo;
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query('select public.set_shop_logo($1, $2, $3)', [shop.id, logo.mime, logo.data]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  return { message: 'Logo saved. It shows on your listing and your invoices.' };
+}
+
+export async function removeLogo(): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can change the logo.' };
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.remove_shop_logo($1)', [shop.id]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  return { message: 'Logo removed.' };
+}
+
+/** First choice of payment method (shops that joined before this existed). */
+export async function choosePaymentMethod(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can choose how the shop pays.' };
+  const method = str(form, 'payment_method');
+  if (!isPaymentMethod(method)) return { error: 'Pick e-transfer or credit card.' };
+  try {
+    await withRole('app_authenticated', user.id, (db) => db.query('select public.choose_payment_method($1, $2)', [shop.id, method]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  return { message: 'Saved. This is how you will pay each monthly invoice.' };
+}
+
+/** Ask Squeeze-In to switch the payment method, or withdraw the request (method = null). */
+export async function requestPaymentMethodChange(method: 'etransfer' | 'card' | null): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can change how the shop pays.' };
+  if (method !== null && !isPaymentMethod(method)) return { error: 'Pick e-transfer or credit card.' };
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query('select public.request_payment_method_change($1, $2)', [shop.id, method]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  if (method) await notifyPaymentChangeRequested(shop.id);
+  revalidatePath('/shop', 'layout');
+  return { message: method ? 'Request sent. We will let you know when it is changed.' : 'Request withdrawn.' };
 }

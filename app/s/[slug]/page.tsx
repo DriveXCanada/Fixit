@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ShopRatingBadge } from '@/components/shop-rating';
+import { ShopLogo } from '@/components/shop-logo';
 import { FeaturedBadge } from '@/components/featured-badge';
 import { ShopMap } from '@/components/shop-map';
 import { featuredNow } from '@/lib/featured';
@@ -35,8 +36,13 @@ export default async function ShopPage({
       <SiteHeader />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
         <section>
-          {isFeatured && <div className="mb-1"><FeaturedBadge /></div>}
-          <h1 className="text-3xl">{shop.name}</h1>
+          <div className="flex items-center gap-4">
+            <ShopLogo shopId={shop.id} updatedAt={shop.logo_updated_at} name={shop.name} size={72} />
+            <div>
+              {isFeatured && <div className="mb-1"><FeaturedBadge /></div>}
+              <h1 className="text-3xl">{shop.name}</h1>
+            </div>
+          </div>
           <div className="my-2"><ShopRatingBadge r={rating} detail /></div>
           <p className="text-slate-600">{shop.address_line}, {shop.city}, {shop.province} {shop.postal_code}</p>
           <p className="text-slate-600"><a className="underline" href={`tel:${shop.phone}`}>{formatPhone(shop.phone)}</a></p>

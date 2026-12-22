@@ -1,4 +1,5 @@
 import 'server-only';
+import { invoiceTotals, type PaymentMethod } from '@/lib/billing';
 import { withRole } from '@/lib/db';
 
 // Monthly numbers for the owner to bill shops from. Nothing here takes payment.
@@ -8,6 +9,8 @@ export type ReportRow = {
   requests: number; completed: number; no_show: number; declined: number; expired: number; cancelled: number;
   unmarked: number; disputes: number; rate_cents: number; fee_cents: number;
   featured: string | null; featured_cents: number; total_cents: number;
+  payment_method: PaymentMethod | null;
+  hst_cents: number; card_fee_cents: number; due_cents: number; // added here from invoiceTotals()
 };
 
 export type ReportBooking = {
@@ -19,7 +22,10 @@ const monthStart = (key: string) => `${key}-01`;
 export async function monthlyReport(adminId: string, key: string): Promise<ReportRow[]> {
   return withRole('app_authenticated', adminId, async (db) => {
     const { rows } = await db.query<ReportRow>('select * from public.admin_monthly_report($1::date)', [monthStart(key)]);
-    return rows;
+    return rows.map((r) => {
+      const t = invoiceTotals(r.total_cents, r.payment_method);
+      return { ...r, hst_cents: t.hst, card_fee_cents: t.cardFee, due_cents: t.total };
+    });
   });
 }
 
@@ -48,6 +54,7 @@ export function totals(rows: ReportRow[]) {
     requests: sum('requests'), completed: sum('completed'), no_show: sum('no_show'), declined: sum('declined'),
     expired: sum('expired'), cancelled: sum('cancelled'), unmarked: sum('unmarked'), disputes: sum('disputes'),
     fee_cents: sum('fee_cents'), featured_cents: sum('featured_cents'), total_cents: sum('total_cents'),
+    hst_cents: sum('hst_cents'), card_fee_cents: sum('card_fee_cents'), due_cents: sum('due_cents'),
     featured: rows.filter((r) => r.featured).length,
   };
 }

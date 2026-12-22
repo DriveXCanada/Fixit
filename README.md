@@ -36,6 +36,7 @@ $CRON_SECRET` triggers them from outside if you ever need to.
 | `RESEND_API_KEY`, `EMAIL_FROM` | for real emails | `EMAIL_FROM` like `Squeeze-In <hello@yourdomain.ca>` on a domain verified in Resend. |
 | `REQUEST_EXPIRY_MINUTES` | optional | How long shops have to answer (default 60). |
 | `APP_URL` | optional | Public URL for links in texts. Defaults to Railway's public domain. |
+| `HST_NUMBER` | optional | Your HST registration number. Once set, invoices add 14% HST and show the number; unset, invoices say no HST is charged. |
 
 ## Your admin login
 
@@ -195,6 +196,30 @@ total) and a booking list (one row per completed or no-show booking, no driver c
 Shops see their own monthly totals under **Monthly totals** in the portal.
 Approved featured placements are added to the shop's row (Featured and Total columns, also in
 the CSV) and to the shop's own Monthly totals.
+
+## Invoices, payment methods and logos
+
+**Payment method.** At sign-up each shop picks how it pays the monthly invoice: **Interac
+e-Transfer** to info@drivexcanada.com (marked recommended, no fee, pre-selected) or **credit card**
+(3% fee added to the invoice). Shops that joined before this are asked on their Overview. After
+that, the shop can only *ask* to switch (Monthly totals → "Ask to switch…"); you get an email and
+the request waits at the top of Admin → Shops with **Approve** / **Decline**. You can also set a
+shop's method directly there. The shop is told either way (bell and email).
+
+**Invoices.** Each month's invoice is a PDF the shop downloads from **Monthly totals** (the current
+month is marked DRAFT). It's dated the 1st of the next month, due in 7 days, numbered
+`SQ-YYYYMM-XXXXXX`, and lists completed bookings at $4.99, any featured placement, HST (only if
+`HST_NUMBER` is set), the 3% card fee for card payers, and how to pay. You can open any shop's
+invoice from Admin → Shops or Admin → Monthly reports (PDF column). The reports page and CSV also
+show each shop's method, HST, card fee and total due.
+
+**Card payments.** No card details are taken by this app. Charge card shops in Square: send a
+Square invoice or payment link; when the shop pays it they can save the card on file in Square,
+and you charge that card each month from the Square Dashboard.
+
+**Logos.** The shop owner uploads one on Profile → Logo, or you do it from Admin → Shops → Logo.
+JPEG, PNG or WebP up to 8 MB; it's shrunk to 600px PNG (transparency kept). It shows on the shop
+page, in search results and on the shop's invoices. A pending shop's logo isn't public.
 
 ## Featured shops
 

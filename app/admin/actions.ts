@@ -8,7 +8,9 @@ import { withRole } from '@/lib/db';
 import { loadDemoData, removeDemoData } from '@/lib/demo';
 import { runScheduledJobs } from '@/lib/jobs';
 import { normalizePhone, str } from '@/lib/format';
-import { notifyFeaturedDecided, sendAdminReply } from '@/lib/notify';
+import { notifyFeaturedDecided, notifyPaymentMethodDecided, sendAdminReply } from '@/lib/notify';
+import { isPaymentMethod } from '@/lib/billing';
+import { processLogo } from '@/lib/logo';
 import { sendSms } from '@/lib/messaging';
 
 const done = (message?: string): ActionResult => {
@@ -100,4 +102,49 @@ export async function decideFeatured(id: string, decision: 'approve' | 'decline'
   await notifyFeaturedDecided(id, decision);
   revalidatePath('/admin', 'layout');
   redirect(`/admin/featured?done=${decision}`);
+}
+
+export async function adminUploadLogo(shopId: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const file = form.get('logo');
+  if (!(file instanceof File) || file.size === 0) return { error: 'Choose an image file for the logo.' };
+  const logo = await processLogo(file);
+  if ('error' in logo) return logo;
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.set_shop_logo($1, $2, $3)', [shopId, logo.mime, logo.data]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  return { message: 'Logo saved.' };
+}
+
+export async function adminRemoveLogo(shopId: string): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.remove_shop_logo($1)', [shopId]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  return { message: 'Logo removed.' };
+}
+
+/** Approve the shop's requested change (method = the request), decline it (null), or set the method directly. */
+export async function adminSetPaymentMethod(shopId: string, method: 'etransfer' | 'card' | null): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  if (method !== null && !isPaymentMethod(method)) return { error: 'Unknown payment method.' };
+  let asked: string | null = null;
+  try {
+    asked = await withRole('app_authenticated', admin.id, async (db) => {
+      const { rows: [r] } = await db.query<{ req: string | null; cur: string | null }>(
+        'select payment_method_request as req, payment_method as cur from public.shops where id = $1', [shopId]);
+      await db.query('select public.admin_set_payment_method($1, $2)', [shopId, method]);
+      return r?.req ?? null;
+    });
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  await notifyPaymentMethodDecided(shopId, method !== null, asked);
+  return done(method === null ? 'Declined. The shop has been told.' : 'Payment method changed. The shop has been told.');
 }

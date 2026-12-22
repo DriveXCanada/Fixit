@@ -3,8 +3,10 @@ import { requireAdmin } from '@/lib/admin';
 import { Pill, SHOP_STATUS } from '@/lib/admin-ui';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { formatDateTime, money } from '@/lib/time';
-import { setShopStatus } from '../actions';
+import { LogoUpload } from '@/components/logo-upload';
+import { PAYMENT_METHOD_NAME, type PaymentMethod } from '@/lib/billing';
+import { formatDateTime, formatMonth, money, monthKey } from '@/lib/time';
+import { adminRemoveLogo, adminSetPaymentMethod, adminUploadLogo, setShopStatus } from '../actions';
 
 type Row = {
   id: string; name: string; slug: string; city: string; phone: string; billing_email: string; status: string;
@@ -12,6 +14,8 @@ type Row = {
   pending_requests: number; unmarked: number;
   agreement_version: string | null; agreement_accepted_at: Date | null;
   stars: string | null; rated_visits: number | null;
+  logo_updated_at: Date | null; payment_method: PaymentMethod | null;
+  payment_method_request: PaymentMethod | null; payment_method_requested_at: Date | null;
 };
 
 export default async function AdminShops() {
@@ -20,6 +24,7 @@ export default async function AdminShops() {
     const { rows } = await db.query<Row>(
       `select s.id, s.name, s.slug, s.city, s.phone, s.billing_email, s.status, u.email as owner_email, s.created_at,
               s.agreement_version, s.agreement_accepted_at,
+              s.logo_updated_at, s.payment_method, s.payment_method_request, s.payment_method_requested_at,
               r.stars, r.completed_visits as rated_visits,
               (select count(*)::int from public.jobs j where j.shop_id = s.id and j.active) as jobs,
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'completed'
@@ -29,14 +34,22 @@ export default async function AdminShops() {
               (select count(*)::int from public.bookings b where b.shop_id = s.id and b.status = 'confirmed' and b.start_at <= now()) as unmarked
          from public.shops s join public.users u on u.id = s.owner_user_id
          left join public.shop_ratings r on r.shop_id = s.id
-        order by case s.status when 'pending' then 0 when 'active' then 1 else 2 end, s.name`,
+        order by (s.payment_method_request is not null) desc, case s.status when 'pending' then 0 when 'active' then 1 else 2 end, s.name`,
     );
     return rows;
   });
 
+  const lastMonth = monthKey(-1);
+  const thisMonth = monthKey(0);
+  const requests = shops.filter((s) => s.payment_method_request).length;
   return (
     <div className="space-y-4">
       <h1 className="text-3xl">Shops ({shops.length})</h1>
+      {requests > 0 && (
+        <p className="rounded-lg bg-amber-50 px-4 py-3 text-amber-900">
+          {requests} payment method change {requests === 1 ? 'request is' : 'requests are'} waiting (at the top).
+        </p>
+      )}
       {shops.map((s) => (
         <article key={s.id} className="card space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,6 +73,37 @@ export default async function AdminShops() {
               ? <span className="text-green-700">Service agreement approved {formatDateTime(s.agreement_accepted_at)} (v{s.agreement_version})</span>
               : <span className="font-semibold text-red-700">Service agreement not approved yet</span>}
           </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-slate-50 px-3 py-2 text-sm">
+            <span>
+              Pays by{' '}
+              {s.payment_method
+                ? <strong>{PAYMENT_METHOD_NAME[s.payment_method]}{s.payment_method === 'card' ? ' (+3%)' : ''}</strong>
+                : <strong className="text-red-700">not chosen yet</strong>}
+            </span>
+            {s.payment_method_request ? (
+              <span className="flex flex-wrap items-center gap-2 font-semibold text-amber-800">
+                Asked to switch to {PAYMENT_METHOD_NAME[s.payment_method_request]}
+                {s.payment_method_requested_at && ` (${formatDateTime(s.payment_method_requested_at)})`}:
+                <ActionForm action={adminSetPaymentMethod.bind(null, s.id, s.payment_method_request)} submitLabel="Approve" pendingLabel="…" className="" />
+                <ActionForm action={adminSetPaymentMethod.bind(null, s.id, null)} submitLabel="Decline" variant="secondary" pendingLabel="…" className="" />
+              </span>
+            ) : (
+              <ActionForm action={adminSetPaymentMethod.bind(null, s.id, s.payment_method === 'card' ? 'etransfer' : 'card')} variant="secondary" pendingLabel="…" className=""
+                          submitLabel={s.payment_method === 'card' ? 'Set to e-Transfer' : 'Set to credit card'} />
+            )}
+            <span className="flex flex-wrap gap-3">
+              Invoices:
+              <a className="underline" href={`/admin/invoice/${s.id}/${lastMonth}?view=1`} target="_blank">{formatMonth(lastMonth)}</a>
+              <a className="underline" href={`/admin/invoice/${s.id}/${thisMonth}?view=1`} target="_blank">{formatMonth(thisMonth)} (draft)</a>
+            </span>
+          </div>
+          <details>
+            <summary className="cursor-pointer text-sm underline">Logo</summary>
+            <div className="mt-2">
+              <LogoUpload shopId={s.id} updatedAt={s.logo_updated_at} name={s.name}
+                          upload={adminUploadLogo.bind(null, s.id)} remove={adminRemoveLogo.bind(null, s.id)} />
+            </div>
+          </details>
           <div className="flex gap-2">
             {s.status !== 'active' && s.agreement_accepted_at && (
               <ActionForm action={setShopStatus.bind(null, s.id, 'active')} className=""

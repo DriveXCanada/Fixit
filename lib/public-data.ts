@@ -24,7 +24,7 @@ export type PublicShop = {
   id: string; slug: string; name: string; address_line: string; city: string; province: string;
   postal_code: string; phone: string; hours: string | null; makes_serviced: string[];
   offers_dropoff: boolean; dropoff_from: string; dropoff_until: string; dropoff_ready_by: string; dropoff_days: number[];
-  lat: number | null; lng: number | null;
+  lat: number | null; lng: number | null; logo_updated_at: Date | null;
 };
 export type PublicJob = {
   id: string; shop_id: string; name: string; category: string; duration_minutes: number;
@@ -35,7 +35,7 @@ export async function shopBySlug(slug: string): Promise<{ shop: PublicShop; jobs
   return withRole('app_anon', null, async (db) => {
     const s = await db.query<PublicShop>(
       `select id, slug, name, address_line, city, province, postal_code, phone, hours, makes_serviced,
-              offers_dropoff, dropoff_from, dropoff_until, dropoff_ready_by, dropoff_days, lat, lng
+              offers_dropoff, dropoff_from, dropoff_until, dropoff_ready_by, dropoff_days, lat, lng, logo_updated_at
          from public.public_shops where slug = $1`, [slug]);
     if (!s.rows[0]) return null;
     const j = await db.query<PublicJob>(
@@ -106,4 +106,14 @@ export async function upcomingDropoffs(shopId: string, days = 21): Promise<Upcom
     (await db.query<UpcomingDropoff>(
       `select to_char(date, 'YYYY-MM-DD') as date, spots, d_from::text, d_until::text, d_ready_by::text
          from public.upcoming_dropoff_days($1, $2)`, [shopId, days])).rows);
+}
+
+/** shop id → logo version, for live shops that have a logo. */
+export async function logosFor(shopIds: string[]): Promise<Map<string, Date>> {
+  if (!shopIds.length) return new Map();
+  return withRole('app_anon', null, async (db) => {
+    const { rows } = await db.query<{ id: string; logo_updated_at: Date }>(
+      'select id, logo_updated_at from public.public_shops where id = any($1::uuid[]) and logo_updated_at is not null', [shopIds]);
+    return new Map(rows.map((r) => [r.id, r.logo_updated_at]));
+  });
 }

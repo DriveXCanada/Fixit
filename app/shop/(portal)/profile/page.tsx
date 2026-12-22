@@ -1,10 +1,11 @@
 import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
+import { LogoUpload } from '@/components/logo-upload';
 import { appUrl } from '@/lib/config';
 import { getPortalContext } from '@/lib/shop';
 import { dropoffText, WEEKDAYS, weekdaysText } from '@/lib/time';
 import { formatPhone } from '@/lib/format';
-import { resetCalendarLink, updateDropoff, updateProfile, updateTextAlerts } from '../../actions';
+import { removeLogo, resetCalendarLink, updateDropoff, updateProfile, updateTextAlerts, uploadLogo } from '../../actions';
 
 export const metadata = { title: 'Profile · Squeeze-In' };
 
@@ -26,6 +27,12 @@ export default async function ProfilePage() {
           <div className="space-y-4"><ProfileFields shop={shop} disabled /></div>
         )}
       </div>
+
+      <section id="logo" className="card space-y-3">
+        <h2 className="font-display text-xl uppercase tracking-wide">Logo</h2>
+        <p className="text-sm text-slate-600">Shown on your listing, in search results and on your monthly invoices.</p>
+        <LogoUpload shopId={shop.id} updatedAt={shop.logo_updated_at} name={shop.name} upload={uploadLogo} remove={removeLogo} disabled={!isOwner} />
+      </section>
 
       <section id="alerts" className="card space-y-3">
         <h2 className="font-display text-xl uppercase tracking-wide">Alerts</h2>

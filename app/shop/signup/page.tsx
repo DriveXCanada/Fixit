@@ -3,6 +3,7 @@ import { BrandMark, Wordmark } from '@/components/brand';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
+import { PaymentMethodChoice } from '@/components/payment-method-choice';
 import { AgreementText } from '@/components/agreement-text';
 import { TermsNotice } from '@/components/terms';
 import { getCurrentUser, MIN_PASSWORD_LENGTH } from '@/lib/auth';
@@ -41,6 +42,11 @@ export default async function SignUpPage() {
         <fieldset className="space-y-4 pt-2">
           <legend className="mb-2 text-lg font-semibold">Your shop</legend>
           <ProfileFields />
+        </fieldset>
+        <fieldset className="space-y-3 pt-2">
+          <legend className="mb-2 text-lg font-semibold">How you&apos;ll pay your monthly invoice</legend>
+          <PaymentMethodChoice />
+          <p className="hint">This stays your payment method unless you ask us to change it.</p>
         </fieldset>
         <fieldset className="space-y-3 pt-2">
           <legend className="mb-2 text-lg font-semibold">Service agreement</legend>
