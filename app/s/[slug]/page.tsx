@@ -6,8 +6,8 @@ import { ShopMap } from '@/components/shop-map';
 import { featuredNow } from '@/lib/featured';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
-import { dropoffSpots, ratingsFor, shopBySlug, startTimes } from '@/lib/public-data';
-import { addDays, dropoffText, formatLongDay, formatTime, isYmd, priceText, weekdaysText, ymd } from '@/lib/time';
+import { dropoffSpots, dropoffWindow, ratingsFor, shopBySlug, startTimes, upcomingDropoffs } from '@/lib/public-data';
+import { addDays, dropoffText, formatDay, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
 
 export default async function ShopPage({
   params, searchParams,
@@ -22,6 +22,10 @@ export default async function ShopPage({
   const job = jobs.find((j) => j.id === sp.job) ?? jobs[0];
   const times = job && job.booking_mode !== 'dropoff' ? await startTimes(job.id, date) : [];
   const spots = job && job.booking_mode !== 'timed' ? await dropoffSpots(job.id, date) : 0;
+  const [win, upcoming] = await Promise.all([
+    spots > 0 ? dropoffWindow(shop.id, date) : null,
+    shop.offers_dropoff ? upcomingDropoffs(shop.id) : [],
+  ]);
   const rating = (await ratingsFor([shop.id])).get(shop.id);
   const isFeatured = (await featuredNow()).has(shop.id);
   const href = (d: string) => `/s/${slug}?${new URLSearchParams({ date: d, ...(job ? { job: job.id } : {}) })}`;
@@ -38,9 +42,17 @@ export default async function ShopPage({
           <p className="text-slate-600"><a className="underline" href={`tel:${shop.phone}`}>{formatPhone(shop.phone)}</a></p>
           {shop.hours && <p className="mt-2 text-sm"><span className="font-medium">Hours:</span> {shop.hours}</p>}
           <p className="text-sm"><span className="font-medium">Makes:</span> {shop.makes_serviced.length ? shop.makes_serviced.join(', ') : 'All makes'}</p>
-          {shop.offers_dropoff && (
-            <p className="text-sm"><span className="font-medium">Drop-off:</span> {weekdaysText(shop.dropoff_days)},{' '}
-              {dropoffText(shop.dropoff_from, shop.dropoff_until, shop.dropoff_ready_by).replace('Drop off', 'drop off')}</p>
+          {upcoming.length > 0 && (
+            <div className="mt-2 text-sm">
+              <span className="font-medium">Drop-off days:</span>{' '}
+              {upcoming.slice(0, 8).map((u, i) => (
+                <span key={u.date}>{i > 0 && ', '}
+                  <Link className="underline" href={`/s/${slug}?${new URLSearchParams({ date: u.date, ...(job ? { job: job.id } : {}) })}`}>
+                    {formatDay(`${u.date}T12:00:00Z`)}</Link>
+                </span>
+              ))}
+              {upcoming.length > 8 && ' and more'}. Leave your car in the morning, pick it up at the end of the day.
+            </div>
           )}
           <div className="mt-4">
             <ShopMap name={shop.name} lat={shop.lat} lng={shop.lng}
@@ -76,7 +88,7 @@ export default async function ShopPage({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-brand bg-brand-tint px-3 py-3 text-sm hover:bg-white">
               <span>
                 <span className="mr-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>
-                {dropoffText(shop.dropoff_from, shop.dropoff_until, shop.dropoff_ready_by)}
+                {dropoffText(win?.d_from ?? shop.dropoff_from, win?.d_until ?? shop.dropoff_until, win?.d_ready_by ?? shop.dropoff_ready_by)}
               </span>
               <span className="font-semibold">{spots <= 2 ? `${spots} left · ` : ''}Book drop-off →</span>
             </Link>

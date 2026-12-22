@@ -18,6 +18,7 @@ export default async function PortalLayout({ children }: { children: React.React
     { href: '/shop/bookings', label: 'Bookings', badge: counts?.needs_outcome },
     { href: '/shop/jobs', label: 'Jobs' },
     { href: '/shop/availability', label: 'Availability' },
+    { href: '/shop/dropoffs', label: 'Drop-offs' },
     { href: '/shop/billing', label: 'Monthly totals' },
     { href: '/shop/featured', label: 'Get featured' },
     { href: '/shop/profile', label: 'Profile' },
@@ -45,7 +46,7 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </div>
         {shop && (
-          <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-2 py-2">
+          <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-2 py-2 sm:flex-wrap sm:overflow-visible">
             {nav.map((n) => (
               <Link key={n.href} href={n.href}
                     className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-brand-tint hover:text-ink">

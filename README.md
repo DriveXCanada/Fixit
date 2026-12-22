@@ -117,6 +117,15 @@ Drivers can drop the car off in the morning and leave it for the day instead of 
 
 - **Shop owner, Profile → Drop-off appointments:** cars per day (0 = off), the drop-off window
   (default 7:30–9:00am), a ready-for-pickup time (default 5pm), and which weekdays.
+- **Drop-offs page (portal):** pick specific dates, one at a time or a range (optionally only
+  certain weekdays), each with its own cars, drop-off window and pickup time. A date set here
+  always wins over the weekly schedule: it can open a day the shop doesn't normally take drop-offs,
+  change the times for one day, or **Close day**. **Use weekly** puts a date back on the weekly
+  schedule. Shops that only want picked dates set weekly cars per day to 0. Staff can manage dates
+  too (`dropoff_dates`, row-level security: own shop only). Drivers see the next drop-off days on
+  the shop page, and search and booking show that date's times.
+- **When the car is done**, even early in the day, the shop taps **Car's ready: text the driver** on
+  the booking and the driver gets a text.
 - **Jobs page:** each job is booked "at a set time" (default), "at a set time, or drop off for
   the day", or "drop off for the day only".
 - **Drivers** see an orange **Drop-off** button in search and on the shop page (with "N left" when

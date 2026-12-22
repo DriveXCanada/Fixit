@@ -62,7 +62,7 @@ function JobFields({ job, dropoffOn }: { job?: Job; dropoffOn: boolean }) {
         <option value="dropoff">Drop off for the day only</option>
       </select>
       {!dropoffOn && job?.booking_mode && job.booking_mode !== 'timed' && (
-        <span className="hint text-brand-dark">Drop-offs are off for your shop. Turn them on in Profile.</span>
+        <span className="hint text-brand-dark">Drop-offs are off for your shop. Pick drop-off days under Drop-offs.</span>
       )}
     </label>
     </div>
@@ -81,7 +81,10 @@ export default async function JobsPage() {
     );
     return rows;
   });
-  const dropoffOn = shop.dropoff_capacity > 0;
+  const hasDates = await withRole('app_authenticated', user.id, async (db) =>
+    (await db.query(`select 1 from public.dropoff_dates where shop_id = $1 and capacity > 0
+                       and date >= (now() at time zone 'America/Halifax')::date limit 1`, [shop.id])).rowCount);
+  const dropoffOn = (shop.dropoff_capacity > 0 && shop.dropoff_days.length > 0) || !!hasDates;
 
   return (
     <div className="space-y-6">
@@ -95,7 +98,7 @@ export default async function JobsPage() {
         <p className="mt-1 text-sm text-slate-600">
           {dropoffOn
             ? 'Drop-offs are on. Set a job to "drop off for the day" to let drivers leave the car in the morning.'
-            : <>Want drivers to drop the car off in the morning and leave it for the day? Turn on drop-offs in <a className="underline" href="/shop/profile#dropoff">Profile</a>.</>}
+            : <>Want drivers to drop the car off in the morning and leave it for the day? Pick drop-off days under <a className="underline" href="/shop/dropoffs">Drop-offs</a>.</>}
         </p>
       </div>
 

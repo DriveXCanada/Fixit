@@ -89,3 +89,21 @@ export async function dropoffSpots(jobId: string, date: string): Promise<number>
     return rows[0]?.n ?? 0;
   });
 }
+
+export type DropoffWindow = { d_from: string; d_until: string; d_ready_by: string };
+export type UpcomingDropoff = DropoffWindow & { date: string; spots: number };
+
+/** The drop-off window a shop uses on a date (dates the shop picked can differ from its weekly times). */
+export async function dropoffWindow(shopId: string, date: string): Promise<DropoffWindow | null> {
+  return withRole('app_anon', null, async (db) =>
+    (await db.query<DropoffWindow>(
+      `select d_from::text, d_until::text, d_ready_by::text from public.dropoff_window($1, $2::date)`, [shopId, date])).rows[0] ?? null);
+}
+
+/** A shop's next days with drop-off spots. */
+export async function upcomingDropoffs(shopId: string, days = 21): Promise<UpcomingDropoff[]> {
+  return withRole('app_anon', null, async (db) =>
+    (await db.query<UpcomingDropoff>(
+      `select to_char(date, 'YYYY-MM-DD') as date, spots, d_from::text, d_until::text, d_ready_by::text
+         from public.upcoming_dropoff_days($1, $2)`, [shopId, days])).rows);
+}

@@ -63,7 +63,8 @@ export default async function ProfilePage() {
         <p className="text-sm text-slate-600">
           Let drivers drop their car off in the morning and leave it for the day. Drop-offs don&rsquo;t use your
           timed blocks: you choose how many cars a day you&rsquo;ll take, and drivers book a day instead of a time.
-          Then, on the Jobs page, choose which jobs can be booked as a drop-off.
+          Then, on the Jobs page, choose which jobs can be booked as a drop-off. To pick specific dates (or close a
+          day, or change the times for one day), use <a className="underline" href="/shop/dropoffs">Drop-offs</a>.
         </p>
         <p className="text-sm font-semibold">
           {shop.dropoff_capacity > 0

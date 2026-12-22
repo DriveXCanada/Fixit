@@ -593,3 +593,60 @@ export async function cancelFeaturedRequest(id: string): Promise<ActionResult> {
   revalidatePath('/shop/featured');
   return { message: 'Request withdrawn.' };
 }
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Open (or change) drop-offs on one date or a range of dates, with that day's cars, window and pickup time. */
+export async function setDropoffDates(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  const first = str(form, 'date_from');
+  const last = str(form, 'date_to') || first;
+  if (!DATE_RE.test(first) || !DATE_RE.test(last)) return { error: 'Pick a date.' };
+  if (last < first) return { error: 'The end date is before the start date.' };
+  if ((Date.parse(last) - Date.parse(first)) / 86400000 > 120) return { error: 'Pick a range of 4 months or less.' };
+  const capacity = Number(str(form, 'capacity') || '0');
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 50) return { error: 'Cars that day must be a whole number from 1 to 50.' };
+  const from = str(form, 'd_from'), until = str(form, 'd_until'), ready = str(form, 'd_ready_by');
+  if (![from, until, ready].every((t) => TIME_RE.test(t))) return { error: 'Enter the drop-off times.' };
+  if (!(from < until && until < ready)) {
+    return { error: 'The drop-off window must end after it starts, and pickup must be after the window closes.' };
+  }
+  const weekdays = [...new Set(form.getAll('weekdays').map(Number))].filter((d) => d >= 1 && d <= 7);
+  let n: number;
+  try {
+    n = await withRole('app_authenticated', user.id, async (db) => {
+      const { rowCount } = await db.query(
+        `insert into public.dropoff_dates (shop_id, date, capacity, d_from, d_until, d_ready_by)
+         select $1, g::date, $4, $5, $6, $7
+           from generate_series($2::date, $3::date, interval '1 day') g
+          where g::date >= (now() at time zone 'America/Halifax')::date
+            and (cardinality($8::int[]) = 0 or extract(isodow from g)::int = any ($8::int[]))
+         on conflict (shop_id, date) do update
+           set capacity = excluded.capacity, d_from = excluded.d_from, d_until = excluded.d_until,
+               d_ready_by = excluded.d_ready_by, updated_at = now()`,
+        [shop.id, first, last, capacity, from, until, ready, weekdays]);
+      return rowCount ?? 0;
+    });
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop/dropoffs');
+  return n ? { message: `Drop-offs open on ${n} day${n === 1 ? '' : 's'}.` } : { error: 'No days matched (past dates are skipped).' };
+}
+
+/** Close drop-offs on one date (even a weekly day), or put a date back on the weekly schedule. */
+export async function setDropoffDay(date: string, mode: 'close' | 'weekly'): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (!DATE_RE.test(date)) return { error: 'Bad date.' };
+  try {
+    await withRole('app_authenticated', user.id, (db) => mode === 'close'
+      ? db.query(
+          `insert into public.dropoff_dates (shop_id, date, capacity) values ($1, $2, 0)
+           on conflict (shop_id, date) do update set capacity = 0, updated_at = now()`, [shop.id, date])
+      : db.query('delete from public.dropoff_dates where shop_id = $1 and date = $2', [shop.id, date]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop/dropoffs');
+  return {};
+}

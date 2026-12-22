@@ -3,7 +3,7 @@ import { ActionForm } from '@/components/action-form';
 import { SiteHeader } from '@/components/site-header';
 import { TermsNotice } from '@/components/terms';
 import { config } from '@/lib/config';
-import { dropoffSpots, jobWithShop } from '@/lib/public-data';
+import { dropoffSpots, dropoffWindow, jobWithShop } from '@/lib/public-data';
 import { dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
 import { requestBooking, requestDropoff } from './actions';
 
@@ -17,6 +17,7 @@ export default async function BookPage({ searchParams }: {
   // Drop-off: ?dropoff=YYYY-MM-DD. Timed: ?start=<ISO time>.
   const dropoffDate = isYmd(dropoff) && dropoff >= ymd() ? dropoff : null;
   const spots = job && dropoffDate ? await dropoffSpots(job.id, dropoffDate) : 0;
+  const win = job && dropoffDate && spots > 0 ? await dropoffWindow(job.shop_id, dropoffDate) : null;
   const startDate = !dropoffDate && start ? new Date(start) : null;
   const valid = job && (dropoffDate ? spots > 0 : startDate && !Number.isNaN(startDate.getTime()) && startDate > new Date());
   const action = !job ? null : dropoffDate
@@ -46,7 +47,7 @@ export default async function BookPage({ searchParams }: {
                 <>
                   <p><span className="mr-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold uppercase text-ink">Drop-off</span>
                     {formatLongDay(`${dropoffDate}T12:00:00Z`)}</p>
-                  <p className="text-slate-700">{dropoffText(job.dropoff_from, job.dropoff_until, job.dropoff_ready_by)}.
+                  <p className="text-slate-700">{dropoffText(win?.d_from ?? job.dropoff_from, win?.d_until ?? job.dropoff_until, win?.d_ready_by ?? job.dropoff_ready_by)}.
                     Leave your car for the day; the shop texts if anything changes.</p>
                 </>
               ) : (
