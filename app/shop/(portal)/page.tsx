@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { AgreementText } from '@/components/agreement-text';
+import { AGREEMENT_VERSION } from '@/lib/agreement';
 import { TermsNotice } from '@/components/terms';
 import { ShopRatingBadge } from '@/components/shop-rating';
 import { ratingsFor } from '@/lib/public-data';
@@ -61,6 +62,27 @@ export default async function OverviewPage() {
           {shop.role === 'owner' ? (
             <ActionForm action={acceptAgreement} submitLabel="I approve the service agreement" pendingLabel="Saving…">
               <TermsNotice who="shop" action="I approve the service agreement" />
+            </ActionForm>
+          ) : (
+            <p className="text-sm font-medium">Ask the shop owner to log in and approve it.</p>
+          )}
+        </section>
+      )}
+      {shop.agreement_accepted_at && shop.agreement_version !== AGREEMENT_VERSION && (
+        <section className="card space-y-3 border-amber-400">
+          <h2 className="font-semibold">We&apos;ve updated the service agreement</h2>
+          <p className="text-sm text-slate-700">
+            <strong>What changed:</strong> any accepted booking not marked Completed or No-show by 10pm on the day of the
+            appointment is marked Completed automatically and billed $4.99. If the driver didn&apos;t show, you can change it
+            to No-show within 3 days. Cancelled bookings aren&apos;t billed.
+          </p>
+          <details>
+            <summary className="cursor-pointer text-sm underline">Read the full agreement</summary>
+            <div className="mt-2"><AgreementText boxed /></div>
+          </details>
+          {shop.role === 'owner' ? (
+            <ActionForm action={acceptAgreement} submitLabel="I approve the updated agreement" pendingLabel="Saving…">
+              <TermsNotice who="shop" action="I approve the updated agreement" />
             </ActionForm>
           ) : (
             <p className="text-sm font-medium">Ask the shop owner to log in and approve it.</p>

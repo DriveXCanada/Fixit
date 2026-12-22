@@ -65,6 +65,14 @@ async function details() {
     if (missing.length) throw new Error(`missing ${missing.join(', ')}: the migration has not run`);
     return true;
   }));
+  // The database clock should match the app's: every saved time (requests, approvals, texts) comes from it.
+  await run('database clock', () => withRole('app_anon', null, async (db) => {
+    const r = (await db.query<{ db_now: Date; stmt_now: Date }>('select now() as db_now, clock_timestamp() as stmt_now')).rows[0];
+    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', dateStyle: 'medium', timeStyle: 'short' });
+    const driftMin = Math.round((new Date(r.stmt_now).getTime() - Date.now()) / 60000);
+    if (Math.abs(driftMin) > 2) throw new Error(`database clock is ${driftMin} minutes off the app server (${fmt.format(r.stmt_now)})`);
+    return fmt.format(r.stmt_now);
+  }));
   await run('Halifax time zone', async () =>
     new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', dateStyle: 'medium', timeStyle: 'short' }).format(new Date()));
 

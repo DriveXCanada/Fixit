@@ -2,7 +2,7 @@
 // stored with this version. Change VERSION whenever the text changes, so
 // it's clear which wording each shop agreed to.
 
-export const AGREEMENT_VERSION = '2026-12-05';
+export const AGREEMENT_VERSION = '2026-12-22';
 
 export const AGREEMENT_TITLE = 'Squeeze-In Shop Service Agreement';
 
@@ -16,7 +16,7 @@ export const AGREEMENT_SECTIONS: { heading: string; body: string[] }[] = [
   {
     heading: '2. Fees',
     body: [
-      'You pay Squeeze-In $4.99 (plus any applicable taxes) for each booking that you accept and that the driver shows up for ("completed booking"). There is no fee to join, no fee for requests you decline or that expire, and no fee for genuine no-shows.',
+      'You pay Squeeze-In $4.99 (plus any applicable taxes) for each booking that you accept and that the driver shows up for ("completed booking"), including bookings marked Completed automatically under section 4. There is no fee to join, no fee for requests you decline or that expire, no fee for bookings you or the driver cancel, and no fee for genuine no-shows.',
       'Squeeze-In may change the fee with at least 30 days\' written notice by email. Changes do not apply to bookings completed before the change takes effect.',
     ],
   },
@@ -32,6 +32,7 @@ export const AGREEMENT_SECTIONS: { heading: string; body: string[] }[] = [
     heading: '4. Fair and honest dealing',
     body: [
       'You agree to: post only time you can actually honour; answer requests promptly; honour every booking you accept; and mark each booking honestly as Completed or No-show after the appointment.',
+      'Any accepted booking that you have not marked as Completed or No-show by 10pm (Halifax time) on the day of the appointment will be marked Completed automatically and billed at the completed-booking fee. If the driver did not show up, you may change an automatically completed booking to No-show within 3 days; after that it stays Completed and is billed.',
       'You agree not to mark a booking as a no-show when the driver attended, not to arrange work with a driver you met through Squeeze-In off the platform to avoid the fee for that booking, and not to post misleading information about your shop, services, prices or qualifications.',
       'You will treat drivers fairly and courteously, give them an honest estimate before starting work, and not perform work they have not approved.',
       'Squeeze-In may ask drivers whether they were served and compare that with how bookings were marked. Bookings marked dishonestly will be billed, and repeated problems may lead to removal.',
