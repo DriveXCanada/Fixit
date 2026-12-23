@@ -14,6 +14,7 @@ import { emailShopMessage, notifyFeaturedDecided, notifyPaymentMethodDecided, se
 import { isPaymentMethod } from '@/lib/billing';
 import { processLogo } from '@/lib/logo';
 import { sendSms } from '@/lib/messaging';
+import { TIME_ZONES } from '@/lib/time';
 
 const done = (message?: string): ActionResult => {
   revalidatePath('/admin', 'layout');
@@ -149,6 +150,19 @@ export async function adminSetPaymentMethod(shopId: string, method: 'etransfer' 
   }
   await notifyPaymentMethodDecided(shopId, method !== null, asked);
   return done(method === null ? 'Declined. The shop has been told.' : 'Payment method changed. The shop has been told.');
+}
+
+/** Set a shop's time zone (for places that differ from their province's usual zone). */
+export async function adminSetTimeZone(shopId: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const tz = String(form.get('time_zone') ?? '');
+  if (!Object.hasOwn(TIME_ZONES, tz)) return { error: 'Pick a time zone.' };
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_set_shop_time_zone($1, $2)', [shopId, tz]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  return done(`Time zone set to ${TIME_ZONES[tz]}.`);
 }
 
 /** Give the shop owner a temporary password (shown here once); they must pick a new one when they log in. */

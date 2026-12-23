@@ -2,10 +2,11 @@ import { ActionForm } from '@/components/action-form';
 import { requireAdmin } from '@/lib/admin';
 import { Pill } from '@/lib/admin-ui';
 import { withRole } from '@/lib/db';
-import { formatDateTime } from '@/lib/time';
+import { formatDateTime, zoneNote } from '@/lib/time';
 import { setServed } from '../actions';
 
 type Row = {
+  time_zone: string;
   id: string; reply_text: string; served: string; received_at: Date; booking_status: string; start_at: Date;
   shop_name: string; customer_name: string; dispute: boolean;
 };
@@ -14,7 +15,7 @@ export default async function AdminFeedback() {
   const admin = await requireAdmin();
   const rows = await withRole('app_authenticated', admin.id, async (db) => {
     const { rows } = await db.query<Row>(
-      `select f.id, f.reply_text, f.served, f.received_at, b.status as booking_status, b.start_at, s.name as shop_name,
+      `select f.id, f.reply_text, f.served, f.received_at, b.status as booking_status, b.start_at, s.name as shop_name, s.time_zone,
               c.customer_name, (b.status = 'no_show' and f.served = 'yes') as dispute
          from public.feedback f
          join public.bookings b on b.id = f.booking_id
@@ -44,7 +45,7 @@ export default async function AdminFeedback() {
             {r.dispute && <p className="text-xs font-bold uppercase text-red-700">No-show dispute</p>}
             <p className="font-medium">“{r.reply_text}”</p>
             <p className="text-sm text-slate-600">
-              {r.customer_name} · {r.shop_name} · {formatDateTime(r.start_at)} · shop marked <Pill status={r.booking_status} /> · {formatDateTime(r.received_at)}
+              {r.customer_name} · {r.shop_name} · {formatDateTime(r.start_at, r.time_zone)}{zoneNote(r.time_zone, r.start_at)} · shop marked <Pill status={r.booking_status} /> · {formatDateTime(r.received_at)}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Pill status={r.served} map={SERVED} />

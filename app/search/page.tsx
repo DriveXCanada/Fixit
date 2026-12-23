@@ -8,9 +8,10 @@ import { SiteHeader } from '@/components/site-header';
 import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
 import { featuredNear, featuredNow } from '@/lib/featured';
 import { locatePlace } from '@/lib/geo';
-import { logosFor, ratingsFor, searchOpenings, type Opening } from '@/lib/public-data';
+import { logosFor, ratingsFor, searchOpenings, timeZoneNear, type Opening } from '@/lib/public-data';
+import { priceText } from '@/lib/tax';
 import { ShopLogo } from '@/components/shop-logo';
-import { addDays, dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
+import { addDays, dropoffText, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
 
 export const metadata = { title: 'Openings · Squeeze-In' };
 
@@ -18,12 +19,14 @@ type Params = { where?: string; near?: string; date?: string; type?: string; sor
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
-  const today = ymd();
-  const date = isYmd(p.date) && p.date >= today ? p.date : today;
   const where = (p.where ?? '').slice(0, 60);
   const type = p.type && isJobCategory(p.type) ? p.type : '';
   const near = /^-?\d{1,2}\.\d{1,4},-?\d{1,3}\.\d{1,4}$/.test(p.near ?? '') ? p.near! : '';
   const place = await locatePlace(where, near);
+  // "Today" where the driver is searching (the nearest shop's time zone).
+  const tz = place ? await timeZoneNear(place.lat, place.lng) : 'America/Halifax';
+  const today = ymd(new Date(), tz);
+  const date = isYmd(p.date) && p.date >= today ? p.date : today;
 
   let error: string | null = null;
   let results: Opening[] = [];
@@ -156,8 +159,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                     <div key={j.job_id}>
                       <p className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-medium">
                         <span>{j.job_name} <span className="font-normal text-slate-500">· about {j.duration_minutes} min</span></span>
-                        {priceText(j.price_cents, j.price_is_from)
-                          ? <span className="whitespace-nowrap font-semibold text-ink">{priceText(j.price_cents, j.price_is_from)}</span>
+                        {priceText(j.price_cents, j.price_is_from, j.province)
+                          ? <span className="whitespace-nowrap font-semibold text-ink">{priceText(j.price_cents, j.price_is_from, j.province)}</span>
                           : <span className="font-normal text-slate-500">Price on request</span>}
                       </p>
                       {j.dropoff_spots > 0 && (
@@ -176,7 +179,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                           <Link key={new Date(t).toISOString()}
                                 href={`/book?${new URLSearchParams({ job: j.job_id, start: new Date(t).toISOString() })}`}
                                 className="btn btn-secondary min-h-10 px-3 py-1 text-sm">
-                            {formatTime(t)}
+                            {formatTime(t, j.time_zone)}
                           </Link>
                         ))}
                         <Link href={`/s/${o.shop_slug}?${new URLSearchParams({ date, job: j.job_id })}`}

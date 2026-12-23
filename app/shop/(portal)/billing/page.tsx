@@ -6,7 +6,7 @@ import {
 } from '@/lib/billing';
 import { withRole } from '@/lib/db';
 import { getPortalContext } from '@/lib/shop';
-import { formatDateTime, formatMonth, HST_LABEL, money, monthKey, ymd } from '@/lib/time';
+import { formatDateTime, formatMonth, money, monthKey, ymd } from '@/lib/time';
 import { choosePaymentMethod, requestPaymentMethodChange } from '../../actions';
 
 export const metadata = { title: 'Monthly totals · Squeeze-In' };
@@ -21,8 +21,8 @@ export default async function MonthlyTotalsPage({ searchParams }: { searchParams
     const { rows } = await db.query<Month>(
       `with m as (
          select generate_series(
-                  date_trunc('month', now() at time zone 'America/Halifax') - interval '5 months',
-                  date_trunc('month', now() at time zone 'America/Halifax'),
+                  date_trunc('month', now() at time zone $2) - interval '5 months',
+                  date_trunc('month', now() at time zone $2),
                   interval '1 month') as m
        )
        select to_char(m.m, 'YYYY-MM') as month,
@@ -34,11 +34,11 @@ export default async function MonthlyTotalsPage({ searchParams }: { searchParams
          from m
          left join public.bookings b
            on b.shop_id = $1
-          and b.start_at >= m.m at time zone 'America/Halifax'
-          and b.start_at < (m.m + interval '1 month') at time zone 'America/Halifax'
+          and b.start_at >= m.m at time zone $2
+          and b.start_at < (m.m + interval '1 month') at time zone $2
         group by m.m
         order by m.m desc`,
-      [shop.id],
+      [shop.id, shop.time_zone],
     );
     return rows;
   });
@@ -118,14 +118,14 @@ export default async function MonthlyTotalsPage({ searchParams }: { searchParams
             </div>
             <div className="text-right">
               {(() => {
-                const t = invoiceTotals(m.completed * 499 + m.featured_cents, method);
+                const t = invoiceTotals(m.completed * 499 + m.featured_cents, method, shop.province);
                 return (
                   <>
                     <p className="text-lg font-semibold">{money(t.total)}</p>
                     <InvoiceStatusPill s={invoiceStatus(m.month, t.total, payments.get(m.month), today, thisMonth)} paid={payments.get(m.month)} />
                     {(t.hst > 0 || t.cardFee > 0) && (
                       <p className="text-xs text-slate-500">
-                        {money(t.subtotal)}{t.hst > 0 && ` + ${money(t.hst)} ${HST_LABEL}`}{t.cardFee > 0 && ` + ${money(t.cardFee)} card fee`}
+                        {money(t.subtotal)}{t.hst > 0 && ` + ${money(t.hst)} ${t.taxName}`}{t.cardFee > 0 && ` + ${money(t.cardFee)} card fee`}
                       </p>
                     )}
                   </>
@@ -140,7 +140,7 @@ export default async function MonthlyTotalsPage({ searchParams }: { searchParams
       </ul>
       <p className="text-sm text-slate-600">
         Mark each booking Completed or No-show on the Bookings page after the appointment so these totals are right.
-        {!hst && ' No HST is charged on Squeeze-In invoices at this time.'}
+        {!hst && ' No GST/HST is charged on Squeeze-In invoices at this time.'}
       </p>
     </div>
   );

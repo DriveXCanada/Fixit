@@ -2,7 +2,7 @@
 // Nothing here takes payment: e-transfers go to PAYMENT_EMAIL, and card
 // payments are taken in Square by the owner.
 
-import { HST_RATE } from '@/lib/time';
+import { invoiceTax, invoiceTaxName, NO_CARD_FEE_PROVINCES } from '@/lib/tax';
 
 export type PaymentMethod = 'etransfer' | 'card';
 
@@ -16,18 +16,23 @@ export const PAYMENT_METHOD_NAME: Record<PaymentMethod, string> = {
   card: 'Credit card',
 };
 
-/** Squeeze-In's HST registration number. HST is added to invoices only once this is set. */
+/** Squeeze-In's GST/HST registration number. GST/HST is added to invoices only once this is set. */
 export function hstNumber(): string | null {
   return process.env.HST_NUMBER?.trim() || null;
 }
 
-export type InvoiceTotals = { subtotal: number; hst: number; cardFee: number; total: number };
+/** hst: the GST or HST on the invoice (taxName says which, e.g. "13% HST", "5% GST"). */
+export type InvoiceTotals = { subtotal: number; hst: number; taxName: string; cardFee: number; total: number };
 
-/** subtotal (fees + featured) → HST (if registered) → 3% card fee on the taxed amount for card payers. */
-export function invoiceTotals(subtotalCents: number, method: PaymentMethod | null): InvoiceTotals {
-  const hst = hstNumber() ? Math.round(subtotalCents * HST_RATE) : 0;
-  const cardFee = method === 'card' ? Math.round((subtotalCents + hst) * CARD_FEE_RATE) : 0;
-  return { subtotal: subtotalCents, hst, cardFee, total: subtotalCents + hst + cardFee };
+/**
+ * subtotal (fees + featured) → GST/HST for the shop's province (if registered) →
+ * 3% card fee on the taxed amount for card payers (none in Quebec, where surcharges aren't allowed).
+ */
+export function invoiceTotals(subtotalCents: number, method: PaymentMethod | null, province: string | null | undefined): InvoiceTotals {
+  const hst = hstNumber() ? Math.round(subtotalCents * invoiceTax(province).rate) : 0;
+  const cardFee = method === 'card' && !NO_CARD_FEE_PROVINCES.has(province ?? '')
+    ? Math.round((subtotalCents + hst) * CARD_FEE_RATE) : 0;
+  return { subtotal: subtotalCents, hst, taxName: invoiceTaxName(province), cardFee, total: subtotalCents + hst + cardFee };
 }
 
 export function isPaymentMethod(v: unknown): v is PaymentMethod {

@@ -15,7 +15,7 @@ export async function joinWaitlist(where: string, near: string, date: string, ty
   const place = await locatePlace(where, near);
   if (!phone) return { error: 'Enter a 10-digit mobile number.' };
   if (form.get('consent') === null) return { error: 'Please agree to get the text.' };
-  if (!place || !isYmd(date) || date < ymd() || !isJobCategory(type)) return { error: 'Search again and try once more.' };
+  if (!place || !isYmd(date) || date < ymd(new Date(), 'America/Vancouver') || !isJobCategory(type)) return { error: 'Search again and try once more.' };
   try {
     await withRole('app_service', null, async (db) => {
       const { rows } = await db.query<{ n: number }>(

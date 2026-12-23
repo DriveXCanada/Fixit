@@ -2,7 +2,7 @@ import { ActionForm } from '@/components/action-form';
 import { withRole } from '@/lib/db';
 import { JOB_CATEGORIES } from '@/lib/format';
 import { getPortalContext } from '@/lib/shop';
-import { priceText } from '@/lib/time';
+import { priceText, taxName } from '@/lib/tax';
 import { createJob, removeJob, updateJob } from '../../actions';
 
 export const metadata = { title: 'Jobs · Squeeze-In' };
@@ -12,7 +12,7 @@ type Job = {
   price_cents: number | null; price_is_from: boolean; booking_mode: 'timed' | 'dropoff' | 'both';
 };
 
-function JobFields({ job, dropoffOn }: { job?: Job; dropoffOn: boolean }) {
+function JobFields({ job, dropoffOn, province }: { job?: Job; dropoffOn: boolean; province: string }) {
   return (
     <div className="space-y-3">
     <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -45,8 +45,8 @@ function JobFields({ job, dropoffOn }: { job?: Job; dropoffOn: boolean }) {
         </span>
         <span className="hint">
           {job?.price_cents != null
-            ? <>Drivers see <strong>{priceText(job.price_cents, job.price_is_from)}</strong> (14% HST added for them).</>
-            : <>Drivers see it with 14% HST added, e.g. $79.99 shows as $91.19 incl. HST.</>}
+            ? <>Drivers see <strong>{priceText(job.price_cents, job.price_is_from, province)}</strong> ({taxName(province)} added for them).</>
+            : <>Drivers see it with {taxName(province)} added, e.g. $79.99 shows as {priceText(7999, false, province)}.</>}
         </span>
       </label>
       <label className="flex items-center gap-2 pb-2 text-sm">
@@ -83,7 +83,7 @@ export default async function JobsPage() {
   });
   const hasDates = await withRole('app_authenticated', user.id, async (db) =>
     (await db.query(`select 1 from public.dropoff_dates where shop_id = $1 and capacity > 0
-                       and date >= (now() at time zone 'America/Halifax')::date limit 1`, [shop.id])).rowCount);
+                       and date >= (now() at time zone (select z.time_zone from public.shops z where z.id = $1))::date limit 1`, [shop.id])).rowCount);
   const dropoffOn = (shop.dropoff_capacity > 0 && shop.dropoff_days.length > 0) || !!hasDates;
 
   return (
@@ -92,7 +92,7 @@ export default async function JobsPage() {
         <h1 className="text-3xl">Jobs</h1>
         <p className="mt-1 text-sm text-slate-600">
           Drivers pick one of these when booking. The estimated time decides which start times fit
-          in your open blocks. Adding a before-tax price is optional; drivers see it with HST included in search, and
+          in your open blocks. Adding a before-tax price is optional; drivers see it with sales tax included in search, and
           drivers can sort by lowest price.
         </p>
         <p className="mt-1 text-sm text-slate-600">
@@ -105,7 +105,7 @@ export default async function JobsPage() {
       <section className="card">
         <h2 className="mb-3 font-semibold">Add a job</h2>
         <ActionForm action={createJob} submitLabel="Add job" pendingLabel="Adding…" resetOnSuccess>
-          <JobFields dropoffOn={dropoffOn} />
+          <JobFields dropoffOn={dropoffOn} province={shop.province} />
         </ActionForm>
       </section>
 
@@ -115,7 +115,7 @@ export default async function JobsPage() {
         {jobs.map((job) => (
           <div key={job.id} className={`card ${job.active ? '' : 'opacity-70'}`}>
             <ActionForm action={updateJob.bind(null, job.id)} submitLabel="Save" variant="secondary">
-              <JobFields job={job} dropoffOn={dropoffOn} />
+              <JobFields job={job} dropoffOn={dropoffOn} province={shop.province} />
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="active" defaultChecked={job.active} className="h-4 w-4" />
                 Offered to drivers

@@ -30,10 +30,10 @@ export default async function DropoffDaysPage() {
               to_char(coalesce(d.d_ready_by, s.dropoff_ready_by), 'HH24:MI') as d_ready_by,
               (select count(*)::int from public.bookings b
                 where b.shop_id = s.id and b.is_dropoff and b.status in ('pending', 'confirmed', 'completed')
-                  and (b.start_at at time zone 'America/Halifax')::date = g::date) as booked
+                  and (b.start_at at time zone s.time_zone)::date = g::date) as booked
          from public.shops s
-         cross join generate_series((now() at time zone 'America/Halifax')::date,
-                                    (now() at time zone 'America/Halifax')::date + 41, interval '1 day') g
+         cross join generate_series((now() at time zone s.time_zone)::date,
+                                    (now() at time zone s.time_zone)::date + 41, interval '1 day') g
          left join public.dropoff_dates d on d.shop_id = s.id and d.date = g::date
         where s.id = $1
         order by g`, [shop.id])).rows);

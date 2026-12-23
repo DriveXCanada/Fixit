@@ -25,19 +25,19 @@ export default async function OverviewPage() {
       `select
          (select count(*)::int from public.bookings
            where shop_id = $1 and status = 'completed'
-             and start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as completed,
+             and start_at >= date_trunc('month', now() at time zone (select z.time_zone from public.shops z where z.id = $1)) at time zone (select z.time_zone from public.shops z where z.id = $1)) as completed,
          (select count(*)::int from public.bookings
            where shop_id = $1 and status = 'confirmed' and start_at <= now()
-             and start_at >= date_trunc('month', now() at time zone 'America/Halifax') at time zone 'America/Halifax') as unmarked,
+             and start_at >= date_trunc('month', now() at time zone (select z.time_zone from public.shops z where z.id = $1)) at time zone (select z.time_zone from public.shops z where z.id = $1)) as unmarked,
          (select count(*)::int from public.bookings
            where shop_id = $1 and status = 'confirmed'
-             and (start_at at time zone 'America/Halifax')::date = (now() at time zone 'America/Halifax')::date) as today,
+             and (start_at at time zone (select z.time_zone from public.shops z where z.id = $1))::date = (now() at time zone (select z.time_zone from public.shops z where z.id = $1))::date) as today,
          (select count(*)::int from public.jobs where shop_id = $1 and active) as jobs,
          coalesce((select price_cents from public.featured_slots where shop_id = $1 and status = 'approved'
-             and month = date_trunc('month', now() at time zone 'America/Halifax')::date), 0)::int as featured_cents,
+             and month = date_trunc('month', now() at time zone (select z.time_zone from public.shops z where z.id = $1))::date), 0)::int as featured_cents,
          (select count(*)::int from public.availability_blocks
            where shop_id = $1
-             and (repeat_weekly or date >= (now() at time zone 'America/Halifax')::date)) as blocks`,
+             and (repeat_weekly or date >= (now() at time zone (select z.time_zone from public.shops z where z.id = $1))::date)) as blocks`,
       [shop.id],
     );
     return rows[0];
@@ -197,7 +197,7 @@ export default async function OverviewPage() {
       {shop.agreement_accepted_at && (
         <p className="text-sm text-slate-600">
           <Link className="underline" href="/agreement">Service agreement</Link> approved{' '}
-          {formatLongDay(shop.agreement_accepted_at)} (version {shop.agreement_version}).
+          {formatLongDay(shop.agreement_accepted_at, shop.time_zone)} (version {shop.agreement_version}).
         </p>
       )}
     </div>

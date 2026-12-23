@@ -3,6 +3,9 @@ import { withRole } from '@/lib/db';
 
 export type InboxRow = {
   id: string;
+  /** The shop's time zone and province. */
+  time_zone: string;
+  province: string;
   job_name: string;
   status: string;
   start_at: Date;
@@ -67,8 +70,10 @@ export async function inbox(userId: string, shopId: string, where: string, order
               customer_name, customer_phone, customer_email, is_dropoff, dropoff_until,
               job_id, call_first, ready_at, cancelled_by, alt_times, rebooked_from,
               cancel_reason, auto_completed_at, change_id, change_start_at, change_end_at, checked_in_at,
-              (start_at at time zone 'America/Halifax')::date <= (now() at time zone 'America/Halifax')::date as is_today_or_past
+              (start_at at time zone sh.time_zone)::date <= (now() at time zone sh.time_zone)::date as is_today_or_past,
+              sh.time_zone, sh.province
          from public.shop_booking_inbox
+         cross join (select time_zone, province from public.shops where id = $1) sh
         where shop_id = $1 and (${where})
         order by ${order}`,
       [shopId],

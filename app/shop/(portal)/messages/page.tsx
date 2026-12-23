@@ -35,7 +35,7 @@ export default async function ShopMessagesPage() {
               <span className="text-xs font-semibold uppercase tracking-wide text-brand-dark">{KIND_LABEL[m.kind]}</span>
               <span className="flex items-center gap-2 text-xs text-slate-500">
                 {(!m.read_at || newAnswer) && <span className="rounded-full bg-brand px-2 py-0.5 font-bold text-ink">New</span>}
-                {formatDateTime(m.created_at)}
+                {formatDateTime(m.created_at, shop.time_zone)}
               </span>
             </header>
             <h2 className="text-xl font-semibold">{m.title}</h2>
@@ -44,7 +44,7 @@ export default async function ShopMessagesPage() {
               <ul className="space-y-2 border-t border-slate-200 pt-3">
                 {thread.map((r) => (
                   <li key={r.id} className={`rounded-lg px-3 py-2 text-sm ${r.from_admin ? 'bg-brand-tint' : 'ml-6 bg-slate-100'}`}>
-                    <p className="text-xs font-semibold text-slate-500">{r.from_admin ? 'Squeeze-In' : 'You'} · {formatDateTime(r.created_at)}</p>
+                    <p className="text-xs font-semibold text-slate-500">{r.from_admin ? 'Squeeze-In' : 'You'} · {formatDateTime(r.created_at, shop.time_zone)}</p>
                     <p className="whitespace-pre-line">{r.body}</p>
                   </li>
                 ))}

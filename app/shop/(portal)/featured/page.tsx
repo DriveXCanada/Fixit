@@ -104,7 +104,7 @@ export default async function FeaturedPage() {
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                   <span>
                     <span className="font-medium">{periodText(s.month, s.half)}</span> · {money(s.price_cents)}
-                    <span className="block text-xs text-slate-500">Requested {formatDateTime(s.requested_at)}</span>
+                    <span className="block text-xs text-slate-500">Requested {formatDateTime(s.requested_at, shop.time_zone)}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>

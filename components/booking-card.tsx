@@ -2,26 +2,26 @@ import { ActionForm } from '@/components/action-form';
 import { formatPhone } from '@/lib/format';
 import type { DriverText, InboxRow, ShopUpdate } from '@/lib/portal-data';
 import { vehicleText } from '@/lib/portal-data';
-import { addDays, bookingWhenShort, dropoffText, formatDay, formatTime, formatWhen, money, withHst, ymd } from '@/lib/time';
+import { salesTax, withTax } from '@/lib/tax';
+import { addDays, bookingWhenShort, clock24, dropoffText, formatDay, formatTime, formatWhen, money, ymd } from '@/lib/time';
 import {
   cancelBookingByShop, checkInBooking, finishBooking, markOutcome, proposeNewTime, sendUpdate, withdrawTimeChange,
 } from '@/app/shop/actions';
 
-const halifaxClock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 /** "9am–10am" or "Drop off 7:30–9am, ready by 5pm" */
 export function slotText(r: InboxRow): string {
-  return r.is_dropoff && r.dropoff_until ? dropoffText(r.start_at, r.dropoff_until, r.end_at) : `${formatTime(r.start_at)}–${formatTime(r.end_at)}`;
+  return r.is_dropoff && r.dropoff_until ? dropoffText(r.start_at, r.dropoff_until, r.end_at, r.time_zone) : `${formatTime(r.start_at, r.time_zone)}–${formatTime(r.end_at, r.time_zone)}`;
 }
 
 function Chip({ r }: { r: InboxRow }) {
   const now = new Date();
   const [text, cls] =
     r.ready_at ? ['✓ Ready for pickup', 'bg-green-100 text-green-800']
-    : r.checked_in_at ? [`🔧 In the shop since ${formatWhen(r.checked_in_at)}`, 'bg-blue-100 text-blue-800']
+    : r.checked_in_at ? [`🔧 In the shop since ${formatWhen(r.checked_in_at, r.time_zone)}`, 'bg-blue-100 text-blue-800']
     : r.change_id ? ['⏳ Waiting on the driver', 'bg-amber-100 text-amber-800']
     : new Date(r.start_at) <= now ? ['Not checked in yet', 'bg-amber-100 text-amber-800']
-    : ymd(r.start_at) === ymd() ? ['Today', 'bg-brand-tint text-brand-dark']
+    : ymd(r.start_at, r.time_zone) === ymd(new Date(), r.time_zone) ? ['Today', 'bg-brand-tint text-brand-dark']
     : ['Booked', 'bg-slate-100 text-slate-700'];
   return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>{text}</span>;
 }
@@ -34,7 +34,7 @@ export function BookingCard({ r, updates, texts = [], highlight = false, showDat
   const started = new Date(r.start_at) <= now;
   const notStarted = new Date(r.dropoff_until ?? r.start_at) > now;
   const checkedIn = !!r.checked_in_at;
-  const canCheckIn = ymd(r.start_at) <= addDays(ymd(), 3);
+  const canCheckIn = ymd(r.start_at, r.time_zone) <= addDays(ymd(new Date(), r.time_zone), 3);
   const canFinish = checkedIn || r.is_today_or_past;
 
   return (
@@ -44,7 +44,7 @@ export function BookingCard({ r, updates, texts = [], highlight = false, showDat
         <div className="min-w-0">
           <p className="text-lg font-semibold leading-snug">
             {r.is_dropoff && <span className="mr-1.5 rounded bg-brand px-1.5 py-0.5 align-middle text-xs font-bold uppercase text-ink">Drop-off</span>}
-            {showDate && <span>{formatDay(r.start_at)} · </span>}{slotText(r)}
+            {showDate && <span>{formatDay(r.start_at, r.time_zone)} · </span>}{slotText(r)}
           </p>
           <p className="text-sm text-slate-700">{r.job_name} · {vehicleText(r)}</p>
         </div>
@@ -67,7 +67,7 @@ export function BookingCard({ r, updates, texts = [], highlight = false, showDat
 
       {r.change_id && r.change_start_at && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <span>You asked to move this to <strong>{bookingWhenShort({ is_dropoff: r.is_dropoff, start_at: r.change_start_at, end_at: r.change_end_at!, dropoff_until: null })}</strong>.
+          <span>You asked to move this to <strong>{bookingWhenShort({ is_dropoff: r.is_dropoff, start_at: r.change_start_at, end_at: r.change_end_at!, dropoff_until: null, time_zone: r.time_zone })}</strong>.
             Until the driver accepts, the time above stands.</span>
           <ActionForm action={withdrawTimeChange.bind(null, r.change_id)} submitLabel="Withdraw" variant="secondary" pendingLabel="…" className="space-y-1" />
         </div>
@@ -77,7 +77,7 @@ export function BookingCard({ r, updates, texts = [], highlight = false, showDat
         <div className="space-y-1 rounded-md border border-brand/40 bg-brand-tint px-3 py-2 text-sm">
           <p className="font-semibold">💬 The driver texted Squeeze-In</p>
           <ul className="space-y-1">
-            {texts.map((t) => <li key={t.id}><span className="text-slate-500">{formatWhen(t.created_at)}:</span> &ldquo;{t.body}&rdquo;</li>)}
+            {texts.map((t) => <li key={t.id}><span className="text-slate-500">{formatWhen(t.created_at, r.time_zone)}:</span> &ldquo;{t.body}&rdquo;</li>)}
           </ul>
         </div>
       )}
@@ -86,7 +86,7 @@ export function BookingCard({ r, updates, texts = [], highlight = false, showDat
         <ul className="space-y-2">
           {updates.map((u) => (
             <li key={u.id} className="rounded-md bg-slate-50 px-3 py-2 text-sm">
-              <p><span className="text-slate-500">{formatWhen(u.created_at)} · You sent:</span> {u.message}</p>
+              <p><span className="text-slate-500">{formatWhen(u.created_at, r.time_zone)} · You sent:</span> {u.message}</p>
               {u.photo_ids.length > 0 && (
                 <div className="mt-2 flex gap-2">
                   {u.photo_ids.map((id) => (
@@ -95,11 +95,11 @@ export function BookingCard({ r, updates, texts = [], highlight = false, showDat
                   ))}
                 </div>
               )}
-              {u.price_cents != null && <p className="mt-1">Extra: {money(u.price_cents)} + HST ({money(withHst(u.price_cents))} incl. HST, as the driver sees it)</p>}
+              {u.price_cents != null && <p className="mt-1">Extra: {money(u.price_cents)} + {salesTax(r.province).label} ({money(withTax(u.price_cents, r.province))} incl. {salesTax(r.province).label}, as the driver sees it)</p>}
               {u.needs_approval && (
                 <p className={`mt-1 font-semibold ${u.response === 'approved' ? 'text-green-700' : u.response === 'declined' ? 'text-red-700' : 'text-amber-700'}`}>
-                  {u.response === 'approved' ? `✓ Driver approved at ${formatWhen(u.responded_at!)}`
-                    : u.response === 'declined' ? `✗ Driver said no at ${formatWhen(u.responded_at!)}`
+                  {u.response === 'approved' ? `✓ Driver approved at ${formatWhen(u.responded_at!, r.time_zone)}`
+                    : u.response === 'declined' ? `✗ Driver said no at ${formatWhen(u.responded_at!, r.time_zone)}`
                     : 'Waiting for the driver to answer…'}
                 </p>
               )}
@@ -147,12 +147,12 @@ export function BookingCard({ r, updates, texts = [], highlight = false, showDat
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block">
                     <span className="label">{r.is_dropoff ? 'New drop-off day' : 'New date'}</span>
-                    <input className="input" type="date" name="date" min={ymd()} defaultValue={ymd(r.start_at)} required />
+                    <input className="input" type="date" name="date" min={ymd(new Date(), r.time_zone)} defaultValue={ymd(r.start_at, r.time_zone)} required />
                   </label>
                   {!r.is_dropoff && (
                     <label className="block">
                       <span className="label">New start time</span>
-                      <input className="input" type="time" name="time" step={300} defaultValue={halifaxClock.format(new Date(r.start_at))} required />
+                      <input className="input" type="time" name="time" step={300} defaultValue={clock24(r.start_at, r.time_zone)} required />
                     </label>
                   )}
                 </div>

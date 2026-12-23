@@ -34,7 +34,7 @@ export const AGREEMENT_SECTIONS: { heading: string; body: string[] }[] = [
     heading: '4. Fair and honest dealing',
     body: [
       'You agree to: post only time you can actually honour; answer requests promptly; honour every booking you accept; and mark each booking honestly as Completed or No-show after the appointment.',
-      'Any accepted booking that you have not marked as Completed or No-show by 10pm (Halifax time) on the day of the appointment will be marked Completed automatically and billed at the completed-booking fee. If the driver did not show up, you may change an automatically completed booking to No-show within 3 days; after that it stays Completed and is billed.',
+      'Any accepted booking that you have not marked as Completed or No-show by 10pm (your shop\'s local time) on the day of the appointment will be marked Completed automatically and billed at the completed-booking fee. If the driver did not show up, you may change an automatically completed booking to No-show within 3 days; after that it stays Completed and is billed.',
       'You agree not to mark a booking as a no-show when the driver attended, not to arrange work with a driver you met through Squeeze-In off the platform to avoid the fee for that booking, and not to post misleading information about your shop, services, prices or qualifications.',
       'You will treat drivers fairly and courteously, give them an honest estimate before starting work, and not perform work they have not approved.',
       'Squeeze-In may ask drivers whether they were served and compare that with how bookings were marked. Bookings marked dishonestly will be billed, and repeated problems may lead to removal.',

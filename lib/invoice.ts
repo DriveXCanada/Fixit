@@ -6,14 +6,14 @@ import {
 } from '@/lib/billing';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { formatMonth, HST_LABEL, money, monthKey } from '@/lib/time';
+import { formatDay, formatMonth, money, monthKey } from '@/lib/time';
 
 export type InvoiceData = {
   number: string;
   month: string; // YYYY-MM
   shop: {
     id: string; name: string; address_line: string; city: string; province: string; postal_code: string;
-    billing_email: string; phone: string; has_logo: boolean;
+    billing_email: string; phone: string; has_logo: boolean; time_zone?: string;
   };
   payment_method: PaymentMethod | null;
   rate_cents: number;
@@ -41,7 +41,6 @@ const GREY = '#5b6472';
 const LINE = '#d9dde3';
 
 const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', month: 'short', day: 'numeric', year: 'numeric' });
-const shortFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Halifax', weekday: 'short', month: 'short', day: 'numeric' });
 
 function invoiceDates(month: string) {
   const d = invoiceDays(month);
@@ -62,7 +61,7 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
   const { issued, due } = invoiceDates(inv.month);
   const fees = inv.bookings.length * inv.rate_cents;
   const featured = inv.featured?.price_cents ?? 0;
-  const t = invoiceTotals(fees + featured, inv.payment_method);
+  const t = invoiceTotals(fees + featured, inv.payment_method, inv.shop.province);
   const hst = hstNumber();
   const L = 50;
   const R = doc.page.width - 50;
@@ -71,9 +70,9 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
   // Header band
   doc.rect(0, 0, doc.page.width, 8).fill(ORANGE);
   doc.fillColor(INK).font('Helvetica-Bold').fontSize(24).text('SQUEEZE-IN', L, 40);
-  doc.font('Helvetica').fontSize(9).fillColor(GREY).text('Last-minute bay time for Nova Scotia drivers', L, 68);
+  doc.font('Helvetica').fontSize(9).fillColor(GREY).text('Last-minute bay time at local repair shops', L, 68);
   doc.font('Helvetica').fontSize(9).text(PAYMENT_EMAIL, L, 80);
-  if (hst) doc.text(`HST # ${hst}`, L, 92);
+  if (hst) doc.text(`GST/HST # ${hst}`, L, 92);
 
   doc.font('Helvetica-Bold').fontSize(22).fillColor(final ? INK : ORANGE)
     .text(final ? 'INVOICE' : 'DRAFT', L, 40, { width: W, align: 'right' });
@@ -151,7 +150,7 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
     y += big ? 22 : 16;
   };
   right('Subtotal', money(t.subtotal));
-  if (hst) right(HST_LABEL, money(t.hst));
+  if (hst) right(t.taxName, money(t.hst));
   if (t.cardFee) right(`Credit card fee (${CARD_FEE_LABEL})`, money(t.cardFee));
   y += 2;
   doc.rect(R - 340, y - 4, 340, 28).fill(INK);
@@ -160,7 +159,7 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
     .text(money(t.total), R - 130, y + 3, { width: 122, align: 'right' });
   y += 44;
   if (!hst) {
-    doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text('No HST is charged on this invoice.', L, y - 12, { width: W, align: 'right' });
+    doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text('No GST/HST is charged on this invoice.', L, y - 12, { width: W, align: 'right' });
   }
   if (inv.unmarked > 0) {
     doc.fillColor(ORANGE).font('Helvetica-Bold').fontSize(9)
@@ -212,7 +211,7 @@ export async function buildInvoicePdf(inv: InvoiceData, logo: { mime: string; da
     for (const b of inv.bookings) {
       if (y > doc.page.height - 70) { doc.addPage(); y = 50; head(); }
       doc.font('Helvetica').fontSize(9).fillColor(INK)
-        .text(shortFmt.format(new Date(b.start_at)), L + 8, y, { width: 100 })
+        .text(formatDay(b.start_at, inv.shop.time_zone), L + 8, y, { width: 100 })
         .text(b.job, L + 110, y, { width: 175, height: 12, lineBreak: false, ellipsis: true })
         .text(`${b.vehicle ?? ''}${b.auto ? ' · auto 10pm' : ''}`, L + 290, y, { width: W - 370, height: 12, lineBreak: false, ellipsis: true })
         .text(money(inv.rate_cents), R - 70, y, { width: 62, align: 'right' });

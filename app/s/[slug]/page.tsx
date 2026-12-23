@@ -8,7 +8,8 @@ import { featuredNow } from '@/lib/featured';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
 import { dropoffSpots, dropoffWindow, ratingsFor, shopBySlug, startTimes, upcomingDropoffs } from '@/lib/public-data';
-import { addDays, dropoffText, formatDay, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
+import { priceText, taxName } from '@/lib/tax';
+import { addDays, dropoffText, formatDay, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
 
 export default async function ShopPage({
   params, searchParams,
@@ -18,7 +19,7 @@ export default async function ShopPage({
   const data = await shopBySlug(slug);
   if (!data) notFound();
   const { shop, jobs } = data;
-  const today = ymd();
+  const today = ymd(new Date(), shop.time_zone);
   const date = isYmd(sp.date) && sp.date >= today ? sp.date : today;
   const job = jobs.find((j) => j.id === sp.job) ?? jobs[0];
   const times = job && job.booking_mode !== 'dropoff' ? await startTimes(job.id, date) : [];
@@ -72,7 +73,7 @@ export default async function ShopPage({
             <label className="block">
               <span className="label">Job</span>
               <select className="input" name="job" defaultValue={job?.id}>
-                {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} ({j.booking_mode === 'dropoff' ? 'drop-off' : `about ${j.duration_minutes} min`}{priceText(j.price_cents, j.price_is_from) ? `, ${priceText(j.price_cents, j.price_is_from)}` : ''})</option>)}
+                {jobs.map((j) => <option key={j.id} value={j.id}>{j.name} ({j.booking_mode === 'dropoff' ? 'drop-off' : `about ${j.duration_minutes} min`}{priceText(j.price_cents, j.price_is_from, shop.province) ? `, ${priceText(j.price_cents, j.price_is_from, shop.province)}` : ''})</option>)}
               </select>
             </label>
             <label className="block">
@@ -108,7 +109,7 @@ export default async function ShopPage({
             {job && times.map((t) => (
               <Link key={new Date(t).toISOString()} className="btn btn-secondary min-h-10 px-3 py-1 text-sm"
                     href={`/book?${new URLSearchParams({ job: job.id, start: new Date(t).toISOString() })}`}>
-                {formatTime(t)}
+                {formatTime(t, shop.time_zone)}
               </Link>
             ))}
           </div>
@@ -116,12 +117,12 @@ export default async function ShopPage({
 
         <section>
           <h2 className="mb-2 font-semibold">Services &amp; prices</h2>
-          <p className="mb-2 text-xs text-slate-500">Prices include 14% HST and are set by the shop. You pay the shop directly.</p>
+          <p className="mb-2 text-xs text-slate-500">Prices include {taxName(shop.province)} and are set by the shop. You pay the shop directly.</p>
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
             {jobs.map((j) => (
               <li key={j.id} className="flex justify-between px-4 py-2 text-sm">
                 <span>{j.name} <span className="text-slate-500">· {j.booking_mode === 'dropoff' ? 'drop-off' : `about ${j.duration_minutes} min`}{j.booking_mode === 'both' && shop.offers_dropoff ? ' or drop-off' : ''}</span></span>
-                <span className={`whitespace-nowrap ${j.price_cents != null ? 'font-semibold' : 'text-slate-500'}`}>{priceText(j.price_cents, j.price_is_from) ?? 'Price on request'}</span>
+                <span className={`whitespace-nowrap ${j.price_cents != null ? 'font-semibold' : 'text-slate-500'}`}>{priceText(j.price_cents, j.price_is_from, shop.province) ?? 'Price on request'}</span>
               </li>
             ))}
           </ul>

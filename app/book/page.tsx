@@ -4,7 +4,8 @@ import { SiteHeader } from '@/components/site-header';
 import { TermsNotice } from '@/components/terms';
 import { config } from '@/lib/config';
 import { dropoffSpots, dropoffWindow, jobWithShop } from '@/lib/public-data';
-import { dropoffText, formatLongDay, formatTime, isYmd, priceText, ymd } from '@/lib/time';
+import { priceText } from '@/lib/tax';
+import { dropoffText, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
 import { requestBooking, requestDropoff } from './actions';
 
 export const metadata = { title: 'Request a booking · Squeeze-In' };
@@ -15,7 +16,7 @@ export default async function BookPage({ searchParams }: {
   const { job: jobId, start, dropoff } = await searchParams;
   const job = jobId && /^[0-9a-f-]{36}$/.test(jobId) ? await jobWithShop(jobId) : null;
   // Drop-off: ?dropoff=YYYY-MM-DD. Timed: ?start=<ISO time>.
-  const dropoffDate = isYmd(dropoff) && dropoff >= ymd() ? dropoff : null;
+  const dropoffDate = isYmd(dropoff) && dropoff >= ymd(new Date(), job?.time_zone) ? dropoff : null;
   const spots = job && dropoffDate ? await dropoffSpots(job.id, dropoffDate) : 0;
   const win = job && dropoffDate && spots > 0 ? await dropoffWindow(job.shop_id, dropoffDate) : null;
   const startDate = !dropoffDate && start ? new Date(start) : null;
@@ -40,7 +41,7 @@ export default async function BookPage({ searchParams }: {
               <p className="text-sm text-slate-500">You&apos;re requesting</p>
               <p className="text-lg font-semibold">{job.name}</p>
               {job.price_cents != null && (
-                <p className="font-semibold">{priceText(job.price_cents, job.price_is_from)}
+                <p className="font-semibold">{priceText(job.price_cents, job.price_is_from, job.province)}
                   <span className="font-normal text-slate-500"> · listed price, you pay the shop directly</span></p>
               )}
               {dropoffDate ? (
@@ -51,7 +52,7 @@ export default async function BookPage({ searchParams }: {
                     Leave your car for the day; the shop texts if anything changes.</p>
                 </>
               ) : (
-                <p>{formatLongDay(startDate!)} at {formatTime(startDate!)}</p>
+                <p>{formatLongDay(startDate!, job.time_zone)} at {formatTime(startDate!, job.time_zone)}</p>
               )}
               <p className="text-slate-600">{job.shop_name} · {job.address}</p>
               <Link href={`/s/${job.shop_slug}`} className="text-sm underline">{dropoffDate ? 'Change day' : 'Change time'}</Link>

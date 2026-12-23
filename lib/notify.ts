@@ -33,6 +33,7 @@ type BookingInfo = {
   customer_name: string;
   customer_phone: string;
   customer_email: string | null;
+  time_zone: string;
 };
 
 async function load(bookingId: string): Promise<BookingInfo | null> {
@@ -43,7 +44,7 @@ async function load(bookingId: string): Promise<BookingInfo | null> {
               b.problem, j.name as job_name, s.name as shop_name, s.slug as shop_slug,
               s.phone as shop_phone,
               s.address_line || ', ' || s.city as shop_address,
-              s.notify_sms_phone, s.sms_events, s.id as shop_id, s.billing_email,
+              s.notify_sms_phone, s.sms_events, s.id as shop_id, s.billing_email, s.time_zone,
               c.customer_name, c.customer_phone, c.customer_email
          from public.bookings b
          join public.jobs j on j.id = b.job_id
@@ -106,7 +107,7 @@ export async function notifyRequestCreated(bookingId: string): Promise<void> {
       `Requested time: ${when}`,
       `Problem: ${b.problem || 'not given'}`,
       ``,
-      `Accept or decline by ${formatTime(b.expires_at)} (${minutes} minutes), or the request expires:`,
+      `Accept or decline by ${formatTime(b.expires_at, b.time_zone)} (${minutes} minutes), or the request expires:`,
       `${appUrl()}/shop/requests`,
       ``,
       `The driver's name and phone number appear once you accept.`,
@@ -155,7 +156,7 @@ export async function notifyDeclined(bookingId: string, suggested: Date[] = []):
   const b = await load(bookingId);
   if (!b) return;
   const offer = suggested.length
-    ? ` They can do ${suggested.map((t) => formatDateTime(t)).join(' or ')}. Tap to take one: ${statusUrl(b)}`
+    ? ` They can do ${suggested.map((t) => formatDateTime(t, b.time_zone)).join(' or ')}. Tap to take one: ${statusUrl(b)}`
     : ` Find another time: ${statusUrl(b)}`;
   await sendSms(
     b.customer_phone,

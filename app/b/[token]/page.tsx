@@ -5,7 +5,8 @@ import { AutoRefresh, Countdown } from '@/components/live';
 import { SiteHeader } from '@/components/site-header';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { bookingWhen, formatDateTime, formatTime, formatWhen, money, withHst, ymd } from '@/lib/time';
+import { salesTax, withTax } from '@/lib/tax';
+import { bookingWhen, formatDateTime, formatTime, formatWhen, money, ymd } from '@/lib/time';
 import { answerTimeChange, answerUpdate, cancelBooking, takeSuggestedTime } from './actions';
 
 export const metadata = { title: 'Your booking · Squeeze-In', robots: { index: false } };
@@ -33,7 +34,10 @@ export default async function StatusPage({
   if (!/^[0-9a-f-]{36}$/.test(token)) notFound();
   const b = await withRole('app_anon', null, async (db) => {
     const { rows } = await db.query<Status>('select * from public.get_booking_status($1)', [token]);
-    return rows[0];
+    if (!rows[0]) return null;
+    const local = (await db.query<{ time_zone: string; province: string }>(
+      'select time_zone, province from public.booking_shop_local($1)', [token])).rows[0];
+    return { ...rows[0], time_zone: local?.time_zone ?? 'America/Halifax', province: local?.province ?? 'NS' };
   });
   if (!b) notFound();
   const [extras, updates, change, cancelReason, checkedIn] = await withRole('app_anon', null, async (db) => Promise.all([
@@ -47,7 +51,7 @@ export default async function StatusPage({
   const suggested = (extras.alt_times ?? []).filter((t) => new Date(t) > new Date());
 
   const pending = b.status === 'pending' && new Date(b.expires_at) > new Date();
-  const again = `/search?${new URLSearchParams({ where: b.shop_postal_code, date: ymd(b.start_at) < ymd() ? ymd() : ymd(b.start_at), type: b.job_category })}`;
+  const again = `/search?${new URLSearchParams({ where: b.shop_postal_code, date: ymd(b.start_at, b.time_zone) < ymd(new Date(), b.time_zone) ? ymd(new Date(), b.time_zone) : ymd(b.start_at, b.time_zone), type: b.job_category })}`;
   const when = bookingWhen(b);
 
   const headline: Record<string, [string, string]> = {
@@ -94,7 +98,7 @@ export default async function StatusPage({
           <section className="card space-y-3 border-brand ring-2 ring-brand-tint">
             <h2 className="font-display text-xl uppercase tracking-wide">The shop asks to move your booking</h2>
             <p>From <strong>{when}</strong></p>
-            <p>To <strong>{bookingWhen({ is_dropoff: b.is_dropoff, start_at: change.new_start_at, end_at: change.new_end_at, dropoff_until: change.new_dropoff_until })}</strong></p>
+            <p>To <strong>{bookingWhen({ is_dropoff: b.is_dropoff, start_at: change.new_start_at, end_at: change.new_end_at, dropoff_until: change.new_dropoff_until, time_zone: b.time_zone })}</strong></p>
             {change.note && <p className="text-slate-700">&ldquo;{change.note}&rdquo;</p>}
             <div className="flex flex-wrap gap-2">
               <ActionForm action={answerTimeChange.bind(null, token, change.id, true)} submitLabel="Accept the new time" pendingLabel="Saving…" className="space-y-2" />
@@ -105,13 +109,13 @@ export default async function StatusPage({
         )}
         {checkedIn && !extras.ready_at && (
           <p role="status" className="rounded-lg bg-blue-50 px-4 py-3 text-blue-900">
-            🔧 {b.shop_name} has your car (checked in {formatWhen(checkedIn)}). We&apos;ll text you when it&apos;s ready.
+            🔧 {b.shop_name} has your car (checked in {formatWhen(checkedIn, b.time_zone)}). We&apos;ll text you when it&apos;s ready.
           </p>
         )}
         {extras.ready_at && ['confirmed', 'completed'].includes(b.status) && (
           <div role="status" className="rounded-lg bg-green-600 px-4 py-4 text-white">
             <p className="font-display text-2xl uppercase tracking-wide">Your car is ready</p>
-            <p>Ready for pickup since {formatWhen(extras.ready_at)}. Call {formatPhone(b.shop_phone)} if you need anything.</p>
+            <p>Ready for pickup since {formatWhen(extras.ready_at, b.time_zone)}. Call {formatPhone(b.shop_phone)} if you need anything.</p>
           </div>
         )}
         <section className="card space-y-1">
@@ -138,7 +142,7 @@ export default async function StatusPage({
             <h2 className="font-display text-xl uppercase tracking-wide">Updates from the shop</h2>
             {updates.map((u) => (
               <article key={u.id} className={`card space-y-3 ${u.needs_approval && !u.response ? 'border-brand ring-2 ring-brand-tint' : ''}`}>
-                <p className="text-xs text-slate-500">{formatDateTime(u.created_at)}</p>
+                <p className="text-xs text-slate-500">{formatDateTime(u.created_at, b.time_zone)}</p>
                 <p className="whitespace-pre-line">{u.message}</p>
                 {u.photo_ids.length > 0 && (
                   <div className="grid grid-cols-2 gap-2">
@@ -151,7 +155,7 @@ export default async function StatusPage({
                     ))}
                   </div>
                 )}
-                {u.price_cents != null && <p className="font-semibold">Extra cost: {money(withHst(u.price_cents))} incl. HST <span className="font-normal text-slate-500">({money(u.price_cents)} + HST)</span></p>}
+                {u.price_cents != null && <p className="font-semibold">Extra cost: {money(withTax(u.price_cents, b.province))} incl. {salesTax(b.province).label} <span className="font-normal text-slate-500">({money(u.price_cents)} + {salesTax(b.province).label})</span></p>}
                 {u.needs_approval && !u.response && (
                   <div className="flex flex-wrap gap-2">
                     <ActionForm action={answerUpdate.bind(null, token, u.id, 'approved')} submitLabel="Yes, go ahead"
@@ -162,7 +166,7 @@ export default async function StatusPage({
                 )}
                 {u.response && (
                   <p className={`text-sm font-semibold ${u.response === 'approved' ? 'text-green-700' : 'text-slate-700'}`}>
-                    You {u.response === 'approved' ? 'approved this' : 'said no to this'} at {formatWhen(u.responded_at!)}.
+                    You {u.response === 'approved' ? 'approved this' : 'said no to this'} at {formatWhen(u.responded_at!, b.time_zone)}.
                   </p>
                 )}
               </article>
@@ -179,7 +183,7 @@ export default async function StatusPage({
             <div className="flex flex-wrap gap-2">
               {suggested.map((t) => (
                 <ActionForm key={new Date(t).toISOString()} action={takeSuggestedTime.bind(null, token, new Date(t).toISOString())}
-                            submitLabel={formatDateTime(t)} pendingLabel="Booking…" className="space-y-2" />
+                            submitLabel={formatDateTime(t, b.time_zone)} pendingLabel="Booking…" className="space-y-2" />
               ))}
             </div>
           </section>

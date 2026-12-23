@@ -11,6 +11,7 @@ export type Shop = {
   address_line: string;
   city: string;
   province: string;
+  time_zone: string;
   postal_code: string;
   phone: string;
   hours: string | null;
@@ -42,7 +43,7 @@ export const getPortalContext = cache(async (): Promise<PortalContext> => {
   if (user.must_change_password) redirect('/shop/password');
   const shop = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<Shop>(
-      `select s.id, s.slug, s.name, s.address_line, s.city, s.province, s.postal_code, s.phone,
+      `select s.id, s.slug, s.name, s.address_line, s.city, s.province, s.time_zone, s.postal_code, s.phone,
               s.hours, s.makes_serviced, s.billing_email, s.notify_sms_phone, s.status, su.role,
               s.agreement_version, s.agreement_accepted_at,
               s.dropoff_capacity, s.dropoff_from::text, s.dropoff_until::text, s.dropoff_ready_by::text,

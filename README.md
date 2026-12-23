@@ -226,10 +226,21 @@ its progress. Drivers see stars on search results and shop pages and can sort by
   GPS, is removed). Logos are 600px. Both are still stored in Postgres; at large volume, move them
   to object storage.
 - **Province** is set from the postal code at sign-up and on profile changes.
-- **Still Nova Scotia only:** every time is shown in Atlantic (Halifax) time, prices and invoices
-  use NS HST (14%), and the site is English only. Admin → Shops warns on any shop outside NS, NB
-  or PE. Per-shop time zones and provincial taxes come before approving shops elsewhere; French
-  is needed before Quebec.
+- **Time zones.** Each shop has a time zone (`shops.time_zone`), set from its province when it
+  signs up or changes its postal code; Admin → Shops → **Change time zone** sets it for places that
+  differ from their province's usual zone (NW Ontario, Labrador, Creston BC, Lloydminster and so
+  on). Open times, "today", the 10pm auto-complete, reminder hours (6–9:30pm the evening before,
+  not before 7am), texts, emails, calendar feeds, invoices and billing months all use the shop's
+  zone. Search uses the time zone of the nearest shop for "today". Your own clock (which month's
+  invoices are final, featured periods, admin times) stays Halifax time; admin pages add the zone
+  (e.g. "PST") after another shop's appointment times.
+- **Sales tax by province** (`lib/tax.ts`): drivers see prices with their shop's province's tax:
+  HST (NS 14%, NB/NL/PE 15%, ON 13%), GST + PST (BC 12%, MB 12%, SK 11%), GST + QST (QC 14.975%)
+  or GST (AB and the territories, 5%). Your invoices to shops (once `HST_NUMBER` is set) add the
+  GST/HST for the shop's province: the HST rate in HST provinces, 5% GST elsewhere. No card fee is
+  added for Quebec shops (surcharges aren't allowed there). Check the rates with your accountant;
+  they're in one table.
+- **Still to do before Quebec:** a French version (Bill 96). Admin → Shops warns on Quebec shops.
 
 ## Troubleshooting
 

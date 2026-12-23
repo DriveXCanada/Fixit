@@ -24,7 +24,7 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
         <div>
           <h1 className="text-3xl">Monthly report: {formatMonth(month)}</h1>
           <p className="mt-1 text-sm text-slate-600">
-            By appointment date, Halifax time. Each completed booking is $4.99, plus approved featured placements. Payments happen outside the app.
+            By appointment date in each shop's local time. Each completed booking is $4.99, plus approved featured placements. Payments happen outside the app.
             {current && ' This month is still in progress.'}
           </p>
         </div>

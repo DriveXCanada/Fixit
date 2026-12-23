@@ -1,5 +1,6 @@
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
+import { formatTime } from '@/lib/time';
 
 // Private iCalendar feed of a shop's accepted bookings, for Google Calendar,
 // Outlook or Apple Calendar ("subscribe by URL"). The secret token in the URL
@@ -16,7 +17,7 @@ const fold = (line: string) => line.match(/.{1,60}/g)!.join('\r\n ');
 type Row = {
   id: string; start_at: Date; end_at: Date; status: string; job_name: string; is_dropoff: boolean;
   dropoff_until: Date | null; vehicle: string; problem: string | null; call_first: boolean;
-  customer_name: string; customer_phone: string; shop_name: string; address: string;
+  customer_name: string; customer_phone: string; shop_name: string; address: string; time_zone: string;
 };
 
 export async function GET(_req: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -27,7 +28,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     const { rows } = await db.query<Row>(
       `select b.id, b.start_at, b.end_at, b.status, j.name as job_name, b.is_dropoff, b.dropoff_until,
               concat_ws(' ', b.vehicle_year::text, b.vehicle_make, b.vehicle_model) as vehicle, b.problem, b.call_first,
-              c.customer_name, c.customer_phone, s.name as shop_name, s.address_line || ', ' || s.city as address
+              c.customer_name, c.customer_phone, s.name as shop_name, s.address_line || ', ' || s.city as address, s.time_zone
          from public.shops s
          join public.bookings b on b.shop_id = s.id
          join public.jobs j on j.id = b.job_id
@@ -56,7 +57,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
       `Vehicle: ${b.vehicle || 'not given'}`,
       b.problem ? `Problem: ${b.problem}` : null,
       b.call_first ? 'Driver asked for a call before the visit.' : null,
-      b.is_dropoff && b.dropoff_until ? `Drop-off window ends ${new Date(b.dropoff_until).toLocaleTimeString('en-CA', { timeZone: 'America/Halifax', hour: 'numeric', minute: '2-digit' })}` : null,
+      b.is_dropoff && b.dropoff_until ? `Drop-off window ends ${formatTime(b.dropoff_until, b.time_zone)}` : null,
       `${appUrl()}/shop/bookings`,
     ].filter(Boolean).join('\n');
     lines.push(

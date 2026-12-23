@@ -383,8 +383,8 @@ export async function createBlock(form: FormData): Promise<ActionResult> {
   try {
     await withRole('app_authenticated', user.id, async (db) => {
       const { rows } = await db.query<{ past: boolean }>(
-        "select $1::date < (now() at time zone 'America/Halifax')::date as past",
-        [date],
+        'select $1::date < (now() at time zone (select z.time_zone from public.shops z where z.id = $2))::date as past',
+        [date, shop.id],
       );
       if (rows[0].past) throw Object.assign(new Error('past'), { past: true });
       await db.query(
@@ -530,7 +530,7 @@ export async function postFreeNow(form: FormData): Promise<ActionResult> {
     const r = await withRole('app_authenticated', user.id, (db) =>
       db.query<{ start_time: string; end_time: string }>(
         `with t as (
-           select (now() at time zone 'America/Halifax') as local_now
+           select (now() at time zone (select z.time_zone from public.shops z where z.id = $1)) as local_now
          ), s as (
            select local_now::date as d,
                   (date_trunc('hour', local_now) + ceil(extract(minute from local_now) / 15) * interval '15 minutes')::time as st
@@ -648,7 +648,7 @@ export async function setDropoffDates(form: FormData): Promise<ActionResult> {
         `insert into public.dropoff_dates (shop_id, date, capacity, d_from, d_until, d_ready_by)
          select $1, g::date, $4, $5, $6, $7
            from generate_series($2::date, $3::date, interval '1 day') g
-          where g::date >= (now() at time zone 'America/Halifax')::date
+          where g::date >= (now() at time zone (select z.time_zone from public.shops z where z.id = $1))::date
             and (cardinality($8::int[]) = 0 or extract(isodow from g)::int = any ($8::int[]))
          on conflict (shop_id, date) do update
            set capacity = excluded.capacity, d_from = excluded.d_from, d_until = excluded.d_until,
@@ -705,7 +705,7 @@ export async function proposeNewTime(bookingId: string, form: FormData): Promise
     // The driver asked for this (phone, in person): change it now and text them the new time.
     try {
       await withRole('app_authenticated', user.id, (db) =>
-        db.query(`select public.change_booking_time($1, ($2::date + $3::time) at time zone 'America/Halifax', $4)`,
+        db.query(`select public.change_booking_time($1, ($2::date + $3::time) at time zone (select z.time_zone from public.shops z join public.bookings bk on bk.shop_id = z.id where bk.id = $1), $4)`,
           [bookingId, date, time, str(form, 'note') || null]));
     } catch (err) {
       return { error: dbErrorMessage(err) };
@@ -718,7 +718,7 @@ export async function proposeNewTime(bookingId: string, form: FormData): Promise
   try {
     id = await withRole('app_authenticated', user.id, async (db) =>
       (await db.query<{ id: string }>(
-        `select public.propose_time_change($1, ($2::date + $3::time) at time zone 'America/Halifax', $4) as id`,
+        `select public.propose_time_change($1, ($2::date + $3::time) at time zone (select z.time_zone from public.shops z join public.bookings bk on bk.shop_id = z.id where bk.id = $1), $4) as id`,
         [bookingId, date, time, str(form, 'note') || null])).rows[0].id);
   } catch (err) {
     return { error: dbErrorMessage(err) };

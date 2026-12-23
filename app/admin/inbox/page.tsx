@@ -4,7 +4,7 @@ import { requireAdmin } from '@/lib/admin';
 import { Pill } from '@/lib/admin-ui';
 import { withRole } from '@/lib/db';
 import { formatPhone, normalizePhone } from '@/lib/format';
-import { bookingWhenShort, formatDateTime } from '@/lib/time';
+import { bookingWhenShort, formatDateTime, zoneNote } from '@/lib/time';
 import { markTextsRead, replyToText } from '../actions';
 
 export const metadata = { title: 'Inbox · Squeeze-In admin' };
@@ -22,6 +22,7 @@ const KIND: Record<string, [string, string]> = {
 type Convo = { phone: string; last_at: Date; last_body: string; unread: number; total: number; name: string | null };
 type Item = { id: string; dir: 'in' | 'out'; body: string; kind: string; status: string | null; at: Date; booking_id: string | null; read_at: Date | null };
 type Booking = {
+  time_zone: string;
   id: string; status: string; start_at: Date; end_at: Date; is_dropoff: boolean; dropoff_until: Date | null;
   shop_name: string; job_name: string; vehicle: string; customer_name: string;
 };
@@ -79,7 +80,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
       [phone],
     )).rows.reverse();
     const bookings = (await db.query<Booking>(
-      `select b.id, b.status::text, b.start_at, b.end_at, b.is_dropoff, b.dropoff_until, s.name as shop_name, j.name as job_name,
+      `select b.id, b.status::text, b.start_at, b.end_at, b.is_dropoff, b.dropoff_until, s.name as shop_name, s.time_zone, j.name as job_name,
               concat_ws(' ', b.vehicle_year::text, b.vehicle_make, b.vehicle_model) as vehicle, c.customer_name
          from public.bookings b join public.booking_contacts c on c.booking_id = b.id
          join public.shops s on s.id = b.shop_id join public.jobs j on j.id = b.job_id
@@ -104,7 +105,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
             {bookings.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-2">
                 <Pill status={b.status} />
-                <span>{b.shop_name} · {b.job_name} · {bookingWhenShort(b)}{b.vehicle ? ` · ${b.vehicle}` : ''}</span>
+                <span>{b.shop_name} · {b.job_name} · {bookingWhenShort(b)}{zoneNote(b.time_zone, b.start_at)}{b.vehicle ? ` · ${b.vehicle}` : ''}</span>
               </li>
             ))}
           </ul>

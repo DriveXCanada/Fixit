@@ -33,12 +33,12 @@ export default async function AvailabilityPage() {
               bays, repeat_weekly
          from public.availability_blocks
         where shop_id = $1
-          and (repeat_weekly or date >= (now() at time zone 'America/Halifax')::date)
+          and (repeat_weekly or date >= (now() at time zone (select z.time_zone from public.shops z where z.id = $1))::date)
         order by repeat_weekly desc, extract(isodow from date), date, start_time`,
       [shop.id],
     );
     const t = await db.query<{ today: string }>(
-      "select to_char((now() at time zone 'America/Halifax')::date, 'YYYY-MM-DD') as today",
+      "select to_char((now() at time zone (select z.time_zone from public.shops z where z.id = $1))::date, 'YYYY-MM-DD') as today", [shop.id],
     );
     return { blocks: rows, today: t.rows[0].today };
   });
@@ -73,7 +73,7 @@ export default async function AvailabilityPage() {
         <h1 className="text-3xl">Availability</h1>
         <p className="mt-1 text-sm text-slate-600">
           Post the times you have open bays. Drivers can request any start time where the job fits,
-          up to the number of bays. Times are Halifax time.
+          up to the number of bays. Times are your shop's local time.
         </p>
       </div>
 

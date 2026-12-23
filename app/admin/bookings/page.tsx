@@ -2,9 +2,9 @@ import { requireAdmin } from '@/lib/admin';
 import { BOOKING_STATUS, Pill } from '@/lib/admin-ui';
 import { withRole } from '@/lib/db';
 import { formatPhone } from '@/lib/format';
-import { bookingWhenShort, formatDateTime } from '@/lib/time';
+import { bookingWhenShort, formatDateTime, zoneNote } from '@/lib/time';
 
-type Row = {
+type Row = { time_zone: string;
   id: string; status: string; start_at: Date; end_at: Date; is_dropoff: boolean; dropoff_until: Date | null; requested_at: Date; responded_at: Date | null; expires_at: Date;
   completed_at: Date | null; no_show_at: Date | null; cancelled_at: Date | null; feedback_sent_at: Date | null;
   shop_name: string; job_name: string; vehicle: string; problem: string | null;
@@ -18,7 +18,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
   const rows = await withRole('app_authenticated', admin.id, async (db) => {
     const { rows } = await db.query<Row>(
       `select b.id, b.status, b.start_at, b.end_at, b.is_dropoff, b.dropoff_until, b.requested_at, b.responded_at, b.expires_at, b.completed_at, b.no_show_at,
-              b.cancelled_at, b.feedback_sent_at, s.name as shop_name, j.name as job_name,
+              b.cancelled_at, b.feedback_sent_at, s.name as shop_name, s.time_zone, j.name as job_name,
               concat_ws(' ', b.vehicle_year::text, b.vehicle_make, b.vehicle_model) as vehicle, b.problem,
               c.customer_name, c.customer_phone
          from public.bookings b
@@ -59,7 +59,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
         {rows.map((r) => (
           <li key={r.id} className="card space-y-1 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold">{bookingWhenShort(r)} · {r.shop_name} · {r.job_name}</span>
+              <span className="font-semibold">{bookingWhenShort(r)}{zoneNote(r.time_zone, r.start_at)} · {r.shop_name} · {r.job_name}</span>
               <Pill status={r.status} />
             </div>
             <p className="text-slate-600">{r.customer_name} · {formatPhone(r.customer_phone)} · {r.vehicle || 'no vehicle'}{r.problem ? ` · “${r.problem}”` : ''}</p>

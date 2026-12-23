@@ -12,7 +12,7 @@ import { markInvoicePaid, markInvoiceUnpaid } from '../actions';
 
 export const metadata = { title: 'Invoices · Squeeze-In admin' };
 
-type Unpaid = { shop_id: string; shop_name: string; month: string; subtotal_cents: number; payment_method: PaymentMethod | null; billing_email: string };
+type Unpaid = { shop_id: string; shop_name: string; month: string; subtotal_cents: number; payment_method: PaymentMethod | null; billing_email: string; province: string };
 
 function PaidForm({ shopId, month, due, method }: { shopId: string; month: string; due: number; method: PaymentMethod | null }) {
   return (
@@ -46,8 +46,8 @@ export default async function AdminInvoices({ searchParams }: { searchParams: Pr
 
   const [unpaid, rows, payments] = await Promise.all([
     withRole('app_authenticated', admin.id, async (db) =>
-      (await db.query<Unpaid>(`select shop_id, shop_name, to_char(month, 'YYYY-MM') as month, subtotal_cents, payment_method, billing_email
-                                 from public.admin_unpaid_invoices()`)).rows),
+      (await db.query<Unpaid>(`select u.shop_id, u.shop_name, to_char(u.month, 'YYYY-MM') as month, u.subtotal_cents, u.payment_method, u.billing_email, s.province
+                                 from public.admin_unpaid_invoices() u join public.shops s on s.id = u.shop_id`)).rows),
     monthlyReport(admin.id, month),
     withRole('app_authenticated', admin.id, async (db) =>
       (await db.query<InvoicePayment & { shop_id: string }>(
@@ -55,7 +55,7 @@ export default async function AdminInvoices({ searchParams }: { searchParams: Pr
            from public.invoice_payments where month = $1::date`, [`${month}-01`])).rows),
   ]);
   const paidBy = new Map(payments.map((p) => [p.shop_id, p]));
-  const owed = unpaid.map((u) => ({ ...u, due: invoiceTotals(u.subtotal_cents, u.payment_method).total }))
+  const owed = unpaid.map((u) => ({ ...u, due: invoiceTotals(u.subtotal_cents, u.payment_method, u.province).total }))
     .map((u) => ({ ...u, status: invoiceStatus(u.month, u.due, null, today, thisMonth) }));
   const overdue = owed.filter((u) => u.status.kind === 'overdue');
   const outstanding = owed.reduce((n, u) => n + u.due, 0);

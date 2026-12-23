@@ -39,13 +39,13 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const ids = active.map((r) => r.id);
   const [updates, texts] = await Promise.all([updatesFor(user.id, ids), driverTextsFor(user.id, ids)]);
 
-  const today = ymd();
+  const today = ymd(new Date(), shop.time_zone);
   const inShop = active.filter((r) => r.checked_in_at);
-  const todays = active.filter((r) => !r.checked_in_at && ymd(r.start_at) === today);
-  const overdue = active.filter((r) => !r.checked_in_at && ymd(r.start_at) < today);
-  const later = active.filter((r) => !r.checked_in_at && ymd(r.start_at) > today);
+  const todays = active.filter((r) => !r.checked_in_at && ymd(r.start_at, shop.time_zone) === today);
+  const overdue = active.filter((r) => !r.checked_in_at && ymd(r.start_at, shop.time_zone) < today);
+  const later = active.filter((r) => !r.checked_in_at && ymd(r.start_at, shop.time_zone) > today);
   const byDay = new Map<string, InboxRow[]>();
-  for (const r of later) byDay.set(ymd(r.start_at), [...(byDay.get(ymd(r.start_at)) ?? []), r]);
+  for (const r of later) byDay.set(ymd(r.start_at, shop.time_zone), [...(byDay.get(ymd(r.start_at, shop.time_zone)) ?? []), r]);
   const dayLabel = (d: string) =>
     `${d === addDays(today, 1) ? 'Tomorrow · ' : ''}${formatLongDay(`${d}T12:00:00Z`)}`;
   const card = (r: InboxRow, showDate = false) => (
@@ -72,7 +72,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       <Section title="In the shop" count={inShop.length} hint="Cars you've checked in. Tap Done when each one is finished.">
         {inShop.length === 0
           ? <p className="text-sm text-slate-500">No cars checked in right now.</p>
-          : inShop.map((r) => card(r, ymd(r.start_at) !== today))}
+          : inShop.map((r) => card(r, ymd(r.start_at, shop.time_zone) !== today))}
       </Section>
 
       {overdue.length > 0 && (
@@ -104,7 +104,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {history.map((r) => (
             <li key={r.id} data-booking={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-              <span>{r.is_dropoff ? 'Drop-off ' : ''}{formatDateTime(r.start_at)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}
+              <span>{r.is_dropoff ? 'Drop-off ' : ''}{formatDateTime(r.start_at, shop.time_zone)} · {r.job_name}{r.contact_visible ? ` · ${r.customer_name}` : ''}
                 {r.cancel_reason && <span className="block text-xs text-slate-500">Your note: &ldquo;{r.cancel_reason}&rdquo;</span>}</span>
               <span className="flex flex-wrap items-center gap-2">
                 {r.status === 'completed' && r.auto_completed_at && !r.checked_in_at && Date.now() - new Date(r.auto_completed_at).getTime() < 3 * 86400000 && (

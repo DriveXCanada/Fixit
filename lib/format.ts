@@ -72,5 +72,3 @@ export const PROVINCE_NAME: Record<string, string> = {
   NT: 'Northwest Territories', NU: 'Nunavut',
 };
 
-/** Provinces on Atlantic time like Halifax (the only time zone the app shows for now). */
-export const ATLANTIC_TIME_PROVINCES = new Set(['NS', 'NB', 'PE']);
