@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { requireUser, type CurrentUser } from '@/lib/auth';
 import { withRole } from '@/lib/db';
+import type { OpeningHours } from '@/lib/shop-page';
 
 export type Shop = {
   id: string;
@@ -33,6 +34,12 @@ export type Shop = {
   payment_method: 'etransfer' | 'card' | null;
   payment_method_request: 'etransfer' | 'card' | null;
   payment_method_requested_at: Date | null;
+  about: string | null;
+  website: string | null;
+  facebook: string | null;
+  instagram: string | null;
+  tiktok: string | null;
+  opening_hours: OpeningHours;
 };
 
 export type PortalContext = { user: CurrentUser; shop: Shop | null };
@@ -48,7 +55,8 @@ export const getPortalContext = cache(async (): Promise<PortalContext> => {
               s.agreement_version, s.agreement_accepted_at,
               s.dropoff_capacity, s.dropoff_from::text, s.dropoff_until::text, s.dropoff_ready_by::text,
               s.dropoff_days, s.calendar_token, s.sms_events,
-              s.logo_updated_at, s.payment_method, s.payment_method_request, s.payment_method_requested_at
+              s.logo_updated_at, s.payment_method, s.payment_method_request, s.payment_method_requested_at,
+              s.about, s.website, s.facebook, s.instagram, s.tiktok, s.opening_hours
          from public.shops s
          join public.shop_users su on su.shop_id = s.id and su.user_id = $1
         order by su.created_at

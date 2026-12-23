@@ -1,9 +1,9 @@
 import { WhereField } from '@/components/where-field';
 import { AREAS } from '@/lib/geo';
-import { JOB_CATEGORIES } from '@/lib/format';
+import type { ServiceType } from '@/lib/services';
 
-export function SearchForm({ where = '', near = '', date, type = '', today, compact = false }: {
-  where?: string; near?: string; date: string; type?: string; today: string; compact?: boolean;
+export function SearchForm({ where = '', near = '', date, type = '', today, compact = false, services }: {
+  where?: string; near?: string; date: string; type?: string; today: string; compact?: boolean; services: ServiceType[];
 }) {
   return (
     <form action="/search" method="get" className={compact ? 'grid gap-3 sm:grid-cols-4 sm:items-start' : 'space-y-4'}>
@@ -16,7 +16,7 @@ export function SearchForm({ where = '', near = '', date, type = '', today, comp
         <span className="label">What do you need?</span>
         <select className="input" name="type" defaultValue={type} required>
           <option value="" disabled>Choose a job…</option>
-          {Object.entries(JOB_CATEGORIES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {services.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
         </select>
       </label>
       <button className={`btn btn-primary ${compact ? '' : 'w-full'}`}>Find openings</button>

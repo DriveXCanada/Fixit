@@ -7,7 +7,7 @@ import { logOut } from '../shop/actions';
 export const metadata = { title: 'Admin · Squeeze-In', robots: { index: false } };
 
 const NAV = [
-  ['/admin', 'Dashboard'], ['/admin/shops', 'Shops'], ['/admin/bookings', 'Bookings'],
+  ['/admin', 'Dashboard'], ['/admin/shops', 'Shops'], ['/admin/services', 'Services'], ['/admin/bookings', 'Bookings'],
   ['/admin/reports', 'Monthly reports'], ['/admin/invoices', 'Invoices'], ['/admin/inbox', 'Inbox'], ['/admin/shop-messages', 'Message shops'], ['/admin/feedback', 'Feedback'], ['/admin/messages', 'Sent log'],
   ['/admin/featured', 'Featured'], ['/admin/alerts', 'Alerts'], ['/admin/photos', 'Photos'],
 ];

@@ -1,6 +1,6 @@
 import { ActionForm } from '@/components/action-form';
 import { withRole } from '@/lib/db';
-import { JOB_CATEGORIES } from '@/lib/format';
+import { serviceTypes, type ServiceType } from '@/lib/services';
 import { getPortalContext } from '@/lib/shop';
 import { priceText, taxName } from '@/lib/tax';
 import { createJob, removeJob, updateJob } from '../../actions';
@@ -12,7 +12,7 @@ type Job = {
   price_cents: number | null; price_is_from: boolean; booking_mode: 'timed' | 'dropoff' | 'both';
 };
 
-function JobFields({ job, dropoffOn, province }: { job?: Job; dropoffOn: boolean; province: string }) {
+function JobFields({ job, dropoffOn, province, services }: { job?: Job; dropoffOn: boolean; province: string; services: ServiceType[] }) {
   return (
     <div className="space-y-3">
     <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -21,13 +21,13 @@ function JobFields({ job, dropoffOn, province }: { job?: Job; dropoffOn: boolean
         <input className="input" name="name" defaultValue={job?.name} placeholder="Oil change" required />
       </label>
       <label className="block">
-        <span className="label">Type</span>
-        <select className="input" name="category" defaultValue={job?.category ?? ''} required>
-          <option value="" disabled>Choose…</option>
-          {Object.entries(JOB_CATEGORIES).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
+        <span className="label">Service type</span>
+        <select className="input" name="category" defaultValue={job?.category ?? ''}>
+          <option value="">Choose…</option>
+          {services.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+          {job && !services.some((s) => s.key === job.category) && <option value={job.category}>{job.category.replace(/_/g, ' ')} (retired)</option>}
         </select>
+        <span className="hint">What drivers pick when they search.</span>
       </label>
       <label className="block">
         <span className="label">Minutes</span>
@@ -35,6 +35,11 @@ function JobFields({ job, dropoffOn, province }: { job?: Job; dropoffOn: boolean
                min={15} max={480} step={5} defaultValue={job?.duration_minutes ?? 60} required />
       </label>
     </div>
+    <label className="block sm:max-w-md">
+      <span className="label">Not in the list? Add a new service type <span className="font-normal text-slate-500">(optional)</span></span>
+      <input className="input" name="new_category" maxLength={40} placeholder="e.g. Wheel alignment" />
+      <span className="hint">It&apos;s added to the list drivers search from right away. If it&apos;s already there, we use that one.</span>
+    </label>
     <div className="grid gap-3 sm:grid-cols-[1fr_2fr] sm:items-end">
       <label className="block">
         <span className="label">Price before tax <span className="font-normal text-slate-500">(optional)</span></span>
@@ -72,6 +77,7 @@ function JobFields({ job, dropoffOn, province }: { job?: Job; dropoffOn: boolean
 export default async function JobsPage() {
   const { user, shop } = await getPortalContext();
   if (!shop) return null;
+  const services = await serviceTypes();
 
   const jobs = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<Job>(
@@ -105,7 +111,7 @@ export default async function JobsPage() {
       <section className="card">
         <h2 className="mb-3 font-semibold">Add a job</h2>
         <ActionForm action={createJob} submitLabel="Add job" pendingLabel="Adding…" resetOnSuccess>
-          <JobFields dropoffOn={dropoffOn} province={shop.province} />
+          <JobFields dropoffOn={dropoffOn} province={shop.province} services={services} />
         </ActionForm>
       </section>
 
@@ -115,7 +121,7 @@ export default async function JobsPage() {
         {jobs.map((job) => (
           <div key={job.id} className={`card ${job.active ? '' : 'opacity-70'}`}>
             <ActionForm action={updateJob.bind(null, job.id)} submitLabel="Save" variant="secondary">
-              <JobFields job={job} dropoffOn={dropoffOn} province={shop.province} />
+              <JobFields job={job} dropoffOn={dropoffOn} province={shop.province} services={services} />
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="active" defaultChecked={job.active} className="h-4 w-4" />
                 Offered to drivers

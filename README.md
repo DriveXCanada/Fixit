@@ -210,6 +210,20 @@ count against the shop. Until a shop has **10 completed visits** it shows **Pend
 its progress. Drivers see stars on search results and shop pages and can sort by
 "Most reliable"; shops see theirs on Overview; admins see it on Shops.
 
+## Services and shop pages
+
+- **Service types** (what drivers pick under "What do you need?") live in the `service_types` table,
+  not a fixed list. A shop can type a new one on its Jobs page ("Not in the list? Add a new service
+  type"): it's listed for drivers straight away, or reused if a type with that name already exists
+  (a shop can add up to 5 new types a day). **Admin → Services** lists every type with how many
+  live shops offer it and who added it: add one, rename, reorder, hide it from drivers, or merge a
+  duplicate into another type (its jobs and waiting drivers move over). "Other" can't be hidden.
+- **Shop pages** (`/s/<slug>`, opened by tapping a shop in search): logo, rating, address and
+  phone, website and Facebook / Instagram / TikTok buttons, an "about" blurb, day-by-day opening
+  hours with "Open now" / "Closed now" in the shop's time zone, makes serviced, drop-off days, the
+  map, booking, and services and prices grouped by type. Shops fill these in under Profile → Your
+  shop page; links can be typed as `@handle` or a full link and are tidied into a proper https link.
+
 ## Scaling
 
 - **Several app instances are fine.** Railway can run more than one replica: the every-minute

@@ -8,6 +8,8 @@ import { featuredNow } from '@/lib/featured';
 import { SiteHeader } from '@/components/site-header';
 import { formatPhone } from '@/lib/format';
 import { dropoffSpots, dropoffWindow, ratingsFor, shopBySlug, startTimes, upcomingDropoffs } from '@/lib/public-data';
+import { serviceNames } from '@/lib/services';
+import { hasHours, hoursByDay, openNow } from '@/lib/shop-page';
 import { priceText, taxName } from '@/lib/tax';
 import { addDays, dropoffText, formatDay, formatLongDay, formatTime, isYmd, ymd } from '@/lib/time';
 
@@ -29,6 +31,15 @@ export default async function ShopPage({
     shop.offers_dropoff ? upcomingDropoffs(shop.id) : [],
   ]);
   const rating = (await ratingsFor([shop.id])).get(shop.id);
+  const names = await serviceNames();
+  const weekly = hasHours(shop.opening_hours) ? hoursByDay(shop.opening_hours) : null;
+  const now = weekly ? openNow(shop.opening_hours, shop.time_zone) : null;
+  const links = ([['website', 'Website', '🌐'], ['facebook', 'Facebook', 'f'], ['instagram', 'Instagram', '◎'], ['tiktok', 'TikTok', '♪']] as const)
+    .filter(([k]) => shop[k]).map(([k, label, icon]) => ({ href: shop[k]!, label, icon }));
+  const groups = new Map<string, typeof jobs>();
+  for (const j of jobs) groups.set(j.category, [...(groups.get(j.category) ?? []), j]);
+  const keys = [...names.keys()];
+  const order = (k: string) => (keys.includes(k) ? keys.indexOf(k) : keys.length);
   const isFeatured = (await featuredNow()).has(shop.id);
   const href = (d: string) => `/s/${slug}?${new URLSearchParams({ date: d, ...(job ? { job: job.id } : {}) })}`;
 
@@ -47,7 +58,34 @@ export default async function ShopPage({
           <div className="my-2"><ShopRatingBadge r={rating} detail /></div>
           <p className="text-slate-600">{shop.address_line}, {shop.city}, {shop.province} {shop.postal_code}</p>
           <p className="text-slate-600"><a className="underline" href={`tel:${shop.phone}`}>{formatPhone(shop.phone)}</a></p>
-          {shop.hours && <p className="mt-2 text-sm"><span className="font-medium">Hours:</span> {shop.hours}</p>}
+          {links.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {links.map((l) => (
+                <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer nofollow ugc"
+                   className="btn btn-secondary min-h-10 px-3 py-1 text-sm"><span aria-hidden className="mr-1.5 font-bold">{l.icon}</span>{l.label}</a>
+              ))}
+            </div>
+          )}
+          {shop.about && <p className="mt-3 whitespace-pre-line">{shop.about}</p>}
+          {weekly ? (
+            <div className="mt-3 text-sm">
+              <p className="font-medium">
+                Hours{' '}
+                <span className={`ml-1 rounded px-1.5 py-0.5 text-xs font-semibold ${now!.open ? 'bg-green-100 text-green-800' : 'bg-slate-200 text-slate-700'}`}>
+                  {now!.open ? 'Open now' : 'Closed now'}</span>
+              </p>
+              <table className="mt-1">
+                <tbody>
+                  {weekly.map((d) => (
+                    <tr key={d.day} className={d.iso === now!.today ? 'font-semibold' : ''}>
+                      <td className="pr-4">{d.day}</td><td className={d.text === 'Closed' ? 'text-slate-500' : ''}>{d.text}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {shop.hours && <p className="mt-1 text-slate-600">{shop.hours}</p>}
+            </div>
+          ) : shop.hours && <p className="mt-2 text-sm"><span className="font-medium">Hours:</span> {shop.hours}</p>}
           <p className="text-sm"><span className="font-medium">Makes:</span> {shop.makes_serviced.length ? shop.makes_serviced.join(', ') : 'All makes'}</p>
           {upcoming.length > 0 && (
             <div className="mt-2 text-sm">
@@ -118,14 +156,20 @@ export default async function ShopPage({
         <section>
           <h2 className="mb-2 font-semibold">Services &amp; prices</h2>
           <p className="mb-2 text-xs text-slate-500">Prices include {taxName(shop.province)} and are set by the shop. You pay the shop directly.</p>
+          {[...groups.entries()].sort(([x], [y]) => order(x) - order(y)).map(([cat, list]) => (
+          <div key={cat} className="mb-3">
+          <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">{names.get(cat) ?? 'Other'}</h3>
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-            {jobs.map((j) => (
+            {list.map((j) => (
               <li key={j.id} className="flex justify-between px-4 py-2 text-sm">
                 <span>{j.name} <span className="text-slate-500">· {j.booking_mode === 'dropoff' ? 'drop-off' : `about ${j.duration_minutes} min`}{j.booking_mode === 'both' && shop.offers_dropoff ? ' or drop-off' : ''}</span></span>
                 <span className={`whitespace-nowrap ${j.price_cents != null ? 'font-semibold' : 'text-slate-500'}`}>{priceText(j.price_cents, j.price_is_from, shop.province) ?? 'Price on request'}</span>
               </li>
             ))}
           </ul>
+          </div>
+          ))}
+          {jobs.length === 0 && <p className="text-sm text-slate-500">This shop hasn&apos;t listed its services yet.</p>}
         </section>
       </main>
     </>

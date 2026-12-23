@@ -38,21 +38,6 @@ export function slugify(name: string): string {
   );
 }
 
-export const JOB_CATEGORIES = {
-  oil_change: 'Oil change',
-  tires: 'Tires',
-  brakes: 'Brakes',
-  battery: 'Battery',
-  diagnostic: 'Diagnostic',
-  inspection: 'Inspection',
-  other: 'Other',
-} as const;
-export type JobCategory = keyof typeof JOB_CATEGORIES;
-
-export function isJobCategory(v: string): v is JobCategory {
-  return Object.hasOwn(JOB_CATEGORIES, v);
-}
-
 export function str(form: FormData, key: string): string {
   const v = form.get(key);
   return typeof v === 'string' ? v.trim() : '';

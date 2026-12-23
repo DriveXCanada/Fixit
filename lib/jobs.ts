@@ -1,7 +1,7 @@
 import 'server-only';
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
-import { JOB_CATEGORIES, type JobCategory } from '@/lib/format';
+import { serviceNames } from '@/lib/services';
 import { geocodeShop } from '@/lib/geo';
 import { sendSms } from '@/lib/messaging';
 import { notifyAutoCompleted, notifyExpired, notifyFeedbackRequest, notifyReminder } from '@/lib/notify';
@@ -78,7 +78,7 @@ export async function checkWaitlist(): Promise<number> {
   const entries = await withRole('app_service', null, async (db) => {
     await db.query(`delete from public.waitlist where date < (now() at time zone 'America/Vancouver')::date`);
     const { rows } = await db.query<{
-      id: string; phone: string; category: JobCategory; date: string; where_text: string; lat: number; lng: number;
+      id: string; phone: string; category: string; date: string; where_text: string; lat: number; lng: number;
     }>(
       `select id, phone, category, to_char(date, 'YYYY-MM-DD') as date, where_text, lat, lng
          from public.waitlist where notified_at is null order by created_at limit 100`,
@@ -94,7 +94,7 @@ export async function checkWaitlist(): Promise<number> {
     if (!claimed.rowCount) continue;
     const link = `${appUrl()}/search?${new URLSearchParams({ where: w.where_text, ...(w.where_text === 'your location' ? { near: `${Number(w.lat).toFixed(3)},${Number(w.lng).toFixed(3)}` } : {}), date: w.date, type: w.category })}`;
     await sendSms(w.phone,
-      `Squeeze-In: an opening just came up for ${JOB_CATEGORIES[w.category].toLowerCase()} on ` +
+      `Squeeze-In: an opening just came up for ${((await serviceNames()).get(w.category) ?? 'service').toLowerCase()} on ` +
         `${formatLongDay(`${w.date}T12:00:00Z`)} near ${w.where_text === 'your location' ? 'you' : w.where_text}. Grab it before it's gone: ${link}`,
       { kind: 'waitlist_opening' });
     sent++;

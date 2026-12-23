@@ -2,7 +2,8 @@
 
 import type { ActionResult } from '@/lib/action-result';
 import { withRole } from '@/lib/db';
-import { isJobCategory, JOB_CATEGORIES, normalizePhone, str } from '@/lib/format';
+import { normalizePhone, str } from '@/lib/format';
+import { serviceNames } from '@/lib/services';
 import { subscribeSeasonAlerts } from '@/lib/alerts';
 import { locatePlace } from '@/lib/geo';
 import { sendSms } from '@/lib/messaging';
@@ -15,7 +16,7 @@ export async function joinWaitlist(where: string, near: string, date: string, ty
   const place = await locatePlace(where, near);
   if (!phone) return { error: 'Enter a 10-digit mobile number.' };
   if (form.get('consent') === null) return { error: 'Please agree to get the text.' };
-  if (!place || !isYmd(date) || date < ymd(new Date(), 'America/Vancouver') || !isJobCategory(type)) return { error: 'Search again and try once more.' };
+  if (!place || !isYmd(date) || date < ymd(new Date(), 'America/Vancouver') || !(await serviceNames()).has(type)) return { error: 'Search again and try once more.' };
   try {
     await withRole('app_service', null, async (db) => {
       const { rows } = await db.query<{ n: number }>(
@@ -36,7 +37,7 @@ export async function joinWaitlist(where: string, near: string, date: string, ty
   }
   await sendSms(phone,
     `Squeeze-In: you're on the list. We'll text you once if a shop near ${place.label === 'your location' ? 'you' : place.label} opens time for ` +
-      `${JOB_CATEGORIES[type].toLowerCase()} on ${formatLongDay(`${date}T12:00:00Z`)}. Reply STOP to opt out.`,
+      `${(await serviceNames()).get(type)!.toLowerCase()} on ${formatLongDay(`${date}T12:00:00Z`)}. Reply STOP to opt out.`,
     { kind: 'waitlist_joined' });
   return { message: "You're on the list. We'll text you if something opens up." };
 }

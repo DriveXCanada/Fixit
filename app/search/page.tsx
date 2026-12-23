@@ -5,7 +5,7 @@ import { ShopRatingBadge } from '@/components/shop-rating';
 import { SearchForm } from '@/components/search-form';
 import { FeaturedBadge } from '@/components/featured-badge';
 import { SiteHeader } from '@/components/site-header';
-import { isJobCategory, JOB_CATEGORIES } from '@/lib/format';
+import { serviceTypes } from '@/lib/services';
 import { featuredNear, featuredNow } from '@/lib/featured';
 import { locatePlace } from '@/lib/geo';
 import { logosFor, ratingsFor, searchOpenings, timeZoneNear, type Opening } from '@/lib/public-data';
@@ -20,7 +20,9 @@ type Params = { where?: string; near?: string; date?: string; type?: string; sor
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
   const where = (p.where ?? '').slice(0, 60);
-  const type = p.type && isJobCategory(p.type) ? p.type : '';
+  const services = await serviceTypes();
+  const serviceName = new Map(services.map((s) => [s.key, s.name]));
+  const type = p.type && serviceName.has(p.type) ? p.type : '';
   const near = /^-?\d{1,2}\.\d{1,4},-?\d{1,3}\.\d{1,4}$/.test(p.near ?? '') ? p.near! : '';
   const place = await locatePlace(where, near);
   // "Today" where the driver is searching (the nearest shop's time zone).
@@ -69,7 +71,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     <>
       <SiteHeader />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-        <div className="card"><SearchForm where={where} near={near} date={date} type={type} today={today} compact /></div>
+        <div className="card"><SearchForm where={where} near={near} date={date} type={type} today={today} compact services={services} /></div>
 
         {error ? (
           <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-red-800">{error}</p>
@@ -77,7 +79,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h1 className="text-2xl">
-                {JOB_CATEGORIES[type as keyof typeof JOB_CATEGORIES]} near {place!.label === 'your location' ? 'you' : place!.label} · {formatLongDay(`${date}T12:00:00Z`)}
+                {serviceName.get(type)} near {place!.label === 'your location' ? 'you' : place!.label} · {formatLongDay(`${date}T12:00:00Z`)}
               </h1>
               <div className="flex gap-3 text-sm">
                 {date > today && <Link className="underline" href={qs(addDays(date, -1))}>← Earlier day</Link>}
@@ -97,7 +99,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 <h2 className="font-display text-xl uppercase tracking-wide">Text me if something opens up</h2>
                 <p className="text-sm text-slate-600">
                   Shops often free up time during the day. We&apos;ll text you once if a shop near {place.label === 'your location' ? 'you' : place.label} opens time for
-                  {' '}{JOB_CATEGORIES[type].toLowerCase()} on {formatLongDay(`${date}T12:00:00Z`)}.
+                  {' '}{serviceName.get(type)?.toLowerCase()} on {formatLongDay(`${date}T12:00:00Z`)}.
                 </p>
                 <ActionForm action={joinWaitlist.bind(null, where, near, date, type)} submitLabel="Join the waitlist" pendingLabel="Adding…">
                   <label className="block">
@@ -153,7 +155,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                     </span>
                     {o.distance_km != null && <span className="text-sm text-slate-600">{o.distance_km.toFixed(1)} km</span>}
                   </div>
-                  <p className="text-sm text-slate-600">{o.address}</p>
+                  <p className="text-sm text-slate-600">{o.address} · <Link className="underline" href={`/s/${o.shop_slug}?date=${date}`}>Hours, services &amp; links</Link></p>
                   <ShopRatingBadge r={ratings.get(o.shop_id)} />
                   {jobs.map((j) => (
                     <div key={j.job_id}>

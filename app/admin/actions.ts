@@ -256,3 +256,45 @@ export async function markRepliesRead(messageId: string): Promise<ActionResult> 
   await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_mark_replies_read($1)', [messageId]));
   return done();
 }
+
+// ---------------------------------------------------------------------------
+// Service types
+// ---------------------------------------------------------------------------
+export async function adminAddService(form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const name = str(form, 'name');
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_add_service_type($1)', [name]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  return { message: `Added "${name}". Drivers can pick it now, and shops can file jobs under it.` };
+}
+
+export async function adminUpdateService(key: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  try {
+    await withRole('app_authenticated', admin.id, (db) =>
+      db.query('select public.admin_update_service_type($1, $2, $3, $4)',
+        [key, str(form, 'name'), form.get('active') !== null, Number(str(form, 'sort')) || 100]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  return { message: 'Saved.' };
+}
+
+export async function adminMergeService(key: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const into = str(form, 'into');
+  let n = 0;
+  try {
+    n = await withRole('app_authenticated', admin.id, async (db) =>
+      (await db.query<{ n: number }>('select public.admin_merge_service_type($1, $2) as n', [key, into])).rows[0].n);
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  redirect(`/admin/services?merged=${n}`);
+}

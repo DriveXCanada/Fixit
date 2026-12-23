@@ -1,12 +1,13 @@
 import { ActionForm } from '@/components/action-form';
 import { ProfileFields } from '@/components/profile-fields';
+import { ShopPageFields } from '@/components/shop-page-fields';
 import { LogoUpload } from '@/components/logo-upload';
 import { NewPasswordFields } from '@/components/login-fields';
 import { appUrl } from '@/lib/config';
 import { getPortalContext } from '@/lib/shop';
 import { dropoffText, WEEKDAYS, weekdaysText } from '@/lib/time';
 import { formatPhone } from '@/lib/format';
-import { changePassword, removeLogo, resetCalendarLink, updateDropoff, updateProfile, updateTextAlerts, uploadLogo } from '../../actions';
+import { changePassword, removeLogo, resetCalendarLink, updateDropoff, updateProfile, updateShopPage, updateTextAlerts, uploadLogo } from '../../actions';
 
 export const metadata = { title: 'Profile · Squeeze-In' };
 
@@ -28,6 +29,21 @@ export default async function ProfilePage() {
           <div className="space-y-4"><ProfileFields shop={shop} disabled /></div>
         )}
       </div>
+
+      <section id="page" className="card space-y-3">
+        <h2 className="font-display text-xl uppercase tracking-wide">Your shop page</h2>
+        <p className="text-sm text-slate-600">
+          What drivers see when they tap your shop: <a className="underline" href={`/s/${shop.slug}`} target="_blank">view your page</a>.
+          Your services and prices come from <a className="underline" href="/shop/jobs">Jobs</a>.
+        </p>
+        {isOwner ? (
+          <ActionForm action={updateShopPage} submitLabel="Save shop page" className="space-y-4">
+            <ShopPageFields about={shop.about} links={shop} hours={shop.opening_hours ?? {}} />
+          </ActionForm>
+        ) : (
+          <ShopPageFields about={shop.about} links={shop} hours={shop.opening_hours ?? {}} disabled />
+        )}
+      </section>
 
       <section id="password" className="card space-y-3">
         <h2 className="font-display text-xl uppercase tracking-wide">Login &amp; password</h2>

@@ -1,3 +1,4 @@
+import { serviceTypes } from '@/lib/services';
 import Link from 'next/link';
 import { BrandMark, Wordmark } from '@/components/brand';
 import { joinSeasonAlert } from '@/app/alerts/actions';
@@ -13,8 +14,9 @@ const STEPS = [
   ['Get confirmed', 'The shop accepts and you get a text. No phoning around.'],
 ];
 
-export default function Home() {
+export default async function Home() {
   const today = ymd();
+  const services = await serviceTypes();
   return (
     <div className="min-h-dvh bg-ink">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-6 pt-6">
@@ -37,7 +39,7 @@ export default function Home() {
             </p>
           </div>
           <div className="rounded-xl border-t-4 border-brand bg-white p-5 shadow-2xl shadow-black/40">
-            <SearchForm date={today} today={today} />
+            <SearchForm date={today} today={today} services={services} />
           </div>
         </section>
 

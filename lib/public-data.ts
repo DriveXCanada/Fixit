@@ -1,5 +1,6 @@
 import 'server-only';
 import { withRole } from '@/lib/db';
+import type { OpeningHours } from '@/lib/shop-page';
 
 export type Opening = {
   shop_id: string; shop_slug: string; shop_name: string; address: string; distance_km: number | null;
@@ -15,7 +16,7 @@ export async function searchOpenings(
   return withRole('app_anon', null, async (db) => {
     const { rows } = await db.query<Opening>(
       `select o.*, p.time_zone, p.province
-         from public.search_openings($1::date, $2::public.job_category, $3, $4, $5, $6) o
+         from public.search_openings($1::date, $2::text, $3, $4, $5, $6) o
          join public.public_shops p on p.id = o.shop_id`,
       [date, category, lat, lng, radiusKm, maxTimes],
     );
@@ -28,6 +29,8 @@ export type PublicShop = {
   postal_code: string; phone: string; hours: string | null; makes_serviced: string[];
   offers_dropoff: boolean; dropoff_from: string; dropoff_until: string; dropoff_ready_by: string; dropoff_days: number[];
   lat: number | null; lng: number | null; logo_updated_at: Date | null; time_zone: string;
+  about: string | null; website: string | null; facebook: string | null; instagram: string | null; tiktok: string | null;
+  opening_hours: OpeningHours;
 };
 export type PublicJob = {
   id: string; shop_id: string; name: string; category: string; duration_minutes: number;
@@ -38,7 +41,8 @@ export async function shopBySlug(slug: string): Promise<{ shop: PublicShop; jobs
   return withRole('app_anon', null, async (db) => {
     const s = await db.query<PublicShop>(
       `select id, slug, name, address_line, city, province, postal_code, phone, hours, makes_serviced,
-              offers_dropoff, dropoff_from, dropoff_until, dropoff_ready_by, dropoff_days, lat, lng, logo_updated_at, time_zone
+              offers_dropoff, dropoff_from, dropoff_until, dropoff_ready_by, dropoff_days, lat, lng, logo_updated_at, time_zone,
+              about, website, facebook, instagram, tiktok, opening_hours
          from public.public_shops where slug = $1`, [slug]);
     if (!s.rows[0]) return null;
     const j = await db.query<PublicJob>(

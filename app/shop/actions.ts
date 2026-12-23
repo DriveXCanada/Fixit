@@ -17,7 +17,6 @@ import {
 } from '@/lib/auth';
 import { withRole } from '@/lib/db';
 import {
-  isJobCategory,
   normalizeEmail,
   normalizePhone,
   normalizePostalCode,
@@ -32,6 +31,7 @@ import { notifyAdminOfShopReply, notifyAdminOfSignup, notifyConfirmed, notifyPay
 import { getPortalContext } from '@/lib/shop';
 import { isPaymentMethod } from '@/lib/billing';
 import { processLogo, processPhoto } from '@/lib/logo';
+import { normalizeSocial, normalizeWebsite, readOpeningHours } from '@/lib/shop-page';
 import { TERMS_VERSION } from '@/lib/terms';
 import { clock, parsePrice } from '@/lib/time';
 import { formatPhone as formatPhoneForEmail } from '@/lib/format';
@@ -216,6 +216,33 @@ async function portal() {
   return { user, shop };
 }
 
+/** About, website, social links and opening hours for the shop's public page. */
+export async function updateShopPage(form: FormData): Promise<ActionResult> {
+  const { user, shop } = await portal();
+  if (shop.role !== 'owner') return { error: 'Only the shop owner can edit the shop page.' };
+  const about = str(form, 'about').slice(0, 1000) || null;
+  const website = normalizeWebsite(str(form, 'website'));
+  if (website === undefined) return { error: 'Enter your website like www.yourshop.ca, or leave it blank.' };
+  const social: Record<'facebook' | 'instagram' | 'tiktok', string | null> = { facebook: null, instagram: null, tiktok: null };
+  for (const site of ['facebook', 'instagram', 'tiktok'] as const) {
+    const v = normalizeSocial(site, str(form, site));
+    if (v === undefined) return { error: `Enter your ${site === 'tiktok' ? 'TikTok' : site[0].toUpperCase() + site.slice(1)} as @yourshop or a ${site}.com link, or leave it blank.` };
+    social[site] = v;
+  }
+  const hours = readOpeningHours(form);
+  if ('error' in hours) return hours;
+  try {
+    await withRole('app_authenticated', user.id, (db) =>
+      db.query(`update public.shops set about = $2, website = $3, facebook = $4, instagram = $5, tiktok = $6, opening_hours = $7
+                 where id = $1`, [shop.id, about, website, social.facebook, social.instagram, social.tiktok, JSON.stringify(hours)]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/shop', 'layout');
+  revalidatePath(`/s/${shop.slug}`);
+  return { message: 'Shop page saved.' };
+}
+
 export async function updateProfile(form: FormData): Promise<ActionResult> {
   const { user, shop } = await portal();
   if (shop.role !== 'owner') return { error: 'Only the shop owner can edit the profile.' };
@@ -292,9 +319,11 @@ export async function updateDropoff(form: FormData): Promise<ActionResult> {
 function readJob(form: FormData) {
   const name = str(form, 'name');
   const category = str(form, 'category');
+  const newCategory = str(form, 'new_category').replace(/\s+/g, ' ');
   const duration = Number(str(form, 'duration_minutes'));
   if (name.length < 2 || name.length > 120) return { error: 'Enter a job name.' } as const;
-  if (!isJobCategory(category)) return { error: 'Pick a job type.' } as const;
+  if (!category && !newCategory) return { error: 'Pick a service type, or type a new one.' } as const;
+  if (newCategory && (newCategory.length < 2 || newCategory.length > 40)) return { error: 'New service types must be 2 to 40 characters.' } as const;
   if (!Number.isInteger(duration) || duration < 15 || duration > 480) {
     return { error: 'Duration must be between 15 and 480 minutes.' } as const;
   }
@@ -305,7 +334,14 @@ function readJob(form: FormData) {
   const priceIsFrom = price != null && form.get('price_is_from') !== null;
   const mode = str(form, 'booking_mode') || 'timed';
   if (!['timed', 'dropoff', 'both'].includes(mode)) return { error: 'Pick how drivers book this job.' } as const;
-  return { name, category, duration, price, priceIsFrom, mode, active: form.get('active') !== null };
+  return { name, category, newCategory, duration, price, priceIsFrom, mode, active: form.get('active') !== null };
+}
+
+/** The job's service type key: the one picked, or a new one the shop typed (added, or reused if it exists). */
+async function jobCategory(db: { query: (q: string, v: unknown[]) => Promise<{ rows: { key: string }[] }> },
+                           shopId: string, job: { category: string; newCategory: string }): Promise<string> {
+  if (!job.newCategory) return job.category;
+  return (await db.query('select public.add_service_type($1, $2) as key', [shopId, job.newCategory])).rows[0].key;
 }
 
 export async function createJob(form: FormData): Promise<ActionResult> {
@@ -313,11 +349,11 @@ export async function createJob(form: FormData): Promise<ActionResult> {
   const job = readJob(form);
   if ('error' in job) return { error: job.error };
   try {
-    await withRole('app_authenticated', user.id, (db) =>
+    await withRole('app_authenticated', user.id, async (db) =>
       db.query(
         `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from, booking_mode)
          values ($1, $2, $3, $4, $5, $6, $7)`,
-        [shop.id, job.name, job.category, job.duration, job.price, job.priceIsFrom, job.mode],
+        [shop.id, job.name, await jobCategory(db, shop.id, job), job.duration, job.price, job.priceIsFrom, job.mode],
       ),
     );
   } catch (err) {
@@ -328,16 +364,16 @@ export async function createJob(form: FormData): Promise<ActionResult> {
 }
 
 export async function updateJob(jobId: string, form: FormData): Promise<ActionResult> {
-  const { user } = await portal();
+  const { user, shop } = await portal();
   const job = readJob(form);
   if ('error' in job) return { error: job.error };
   try {
-    const r = await withRole('app_authenticated', user.id, (db) =>
+    const r = await withRole('app_authenticated', user.id, async (db) =>
       db.query(
         `update public.jobs set name = $2, category = $3, duration_minutes = $4, active = $5,
                                 price_cents = $6, price_is_from = $7, booking_mode = $8
           where id = $1`,
-        [jobId, job.name, job.category, job.duration, job.active, job.price, job.priceIsFrom, job.mode],
+        [jobId, job.name, await jobCategory(db, shop.id, job), job.duration, job.active, job.price, job.priceIsFrom, job.mode],
       ),
     );
     if (!r.rowCount) return { error: 'Job not found.' };

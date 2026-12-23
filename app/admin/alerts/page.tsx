@@ -2,11 +2,13 @@ import { ActionForm } from '@/components/action-form';
 import { requireAdmin } from '@/lib/admin';
 import { appUrl } from '@/lib/config';
 import { withRole } from '@/lib/db';
-import { JOB_CATEGORIES, formatPhone, type JobCategory } from '@/lib/format';
+import { formatPhone } from '@/lib/format';
+import { serviceNames } from '@/lib/services';
 import { formatDateTime, formatLongDay } from '@/lib/time';
 import { sendSeasonAlert } from '../actions';
 
 export default async function AdminAlerts() {
+  const names = await serviceNames();
   const admin = await requireAdmin();
   const { season, waiting } = await withRole('app_authenticated', admin.id, async (db) => {
     const season = (await db.query<{ active: number; total: number; last_sent: Date | null; form: number; booking: number; sms: number }>(
@@ -16,7 +18,7 @@ export default async function AdminAlerts() {
               count(*) filter (where unsubscribed_at is null and consent_source = 'booking_form')::int as booking,
               count(*) filter (where unsubscribed_at is null and consent_source = 'sms_reply')::int as sms
          from public.season_alerts`)).rows[0];
-    const waiting = (await db.query<{ phone: string; category: JobCategory; date: string; where_text: string; notified_at: Date | null }>(
+    const waiting = (await db.query<{ phone: string; category: string; date: string; where_text: string; notified_at: Date | null }>(
       `select phone, category, to_char(date, 'YYYY-MM-DD') as date, where_text, notified_at from public.waitlist order by date, created_at limit 100`)).rows;
     return { season, waiting };
   });
@@ -46,7 +48,7 @@ export default async function AdminAlerts() {
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white text-sm">
             {waiting.map((w, i) => (
               <li key={i} className="flex flex-wrap justify-between gap-2 px-4 py-2">
-                <span>{formatLongDay(`${w.date}T12:00:00Z`)} · {JOB_CATEGORIES[w.category]} near {w.where_text} · {formatPhone(w.phone)}</span>
+                <span>{formatLongDay(`${w.date}T12:00:00Z`)} · {names.get(w.category) ?? w.category} near {w.where_text} · {formatPhone(w.phone)}</span>
                 <span className={w.notified_at ? 'text-green-700' : 'text-slate-500'}>{w.notified_at ? `Texted ${formatDateTime(w.notified_at)}` : 'Waiting'}</span>
               </li>
             ))}
