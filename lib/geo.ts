@@ -1,6 +1,7 @@
 import 'server-only';
 import { appUrl } from '@/lib/config';
-import { normalizePostalCode } from '@/lib/format';
+import { normalizePostalCode, PROVINCE_NAME, provinceFromPostal } from '@/lib/format';
+import { withRole } from '@/lib/db';
 
 export type Point = { lat: number; lng: number };
 
@@ -60,7 +61,10 @@ export function locate(query: string): (Point & { label: string }) | null {
   return name ? { ...AREAS[name], label: name } : null;
 }
 
-// Nova Scotia, roughly: lookups are limited to this box.
+// Canada, roughly. Nova Scotia is kept for callers that ask.
+const CANADA_BOX = { west: -141.1, south: 41.6, east: -52.5, north: 83.2 };
+export const inCanada = (p: Point) =>
+  p.lat >= CANADA_BOX.south && p.lat <= CANADA_BOX.north && p.lng >= CANADA_BOX.west && p.lng <= CANADA_BOX.east;
 const NS_BOX = { west: -66.5, south: 43.3, east: -59.6, north: 47.1 };
 export const inNovaScotia = (p: Point) =>
   p.lat >= NS_BOX.south && p.lat <= NS_BOX.north && p.lng >= NS_BOX.west && p.lng <= NS_BOX.east;
@@ -70,24 +74,68 @@ const cache = new Map<string, { p: Point | null; at: number }>();
 let queue: Promise<unknown> = Promise.resolve();
 let lastCall = 0;
 
+// Lookups prefer places near where shops are listed (so "Windsor" means Windsor NS while every
+// shop is in Nova Scotia), and this area grows on its own as shops join elsewhere.
+let preferBox: { box: string; at: number } | null = null;
+async function preferredArea(): Promise<string> {
+  if (preferBox && Date.now() - preferBox.at < 10 * 60_000) return preferBox.box;
+  let box = `${NS_BOX.west},${NS_BOX.north},${NS_BOX.east},${NS_BOX.south}`;
+  try {
+    const r = await withRole('app_service', null, async (db) =>
+      (await db.query<{ w: number; s: number; e: number; n: number }>(
+        `select min(lng) - 1 as w, min(lat) - 1 as s, max(lng) + 1 as e, max(lat) + 1 as n
+           from public.shops where status = 'active' and lat is not null`)).rows[0]);
+    if (r?.w != null) box = `${r.w},${r.n},${r.e},${r.s}`;
+  } catch { /* keep the default */ }
+  preferBox = { box, at: Date.now() };
+  return box;
+}
+
+const DAY = 86_400_000;
+async function cachedLookup(key: string): Promise<{ p: Point | null } | null> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < (hit.p ? 30 : 1) * DAY) return { p: hit.p };
+  try {
+    const row = await withRole('app_service', null, async (db) =>
+      (await db.query<{ lat: number | null; lng: number | null; looked_up_at: Date }>(
+        'select lat, lng, looked_up_at from public.geocode_cache where query = $1', [key])).rows[0]);
+    if (row) {
+      const p = row.lat != null && row.lng != null ? { lat: row.lat, lng: row.lng } : null;
+      if (Date.now() - row.looked_up_at.getTime() < (p ? 90 : 1) * DAY) {
+        cache.set(key, { p, at: Date.now() });
+        return { p };
+      }
+    }
+  } catch { /* the database cache is best-effort */ }
+  return null;
+}
+async function remember(key: string, p: Point | null): Promise<void> {
+  if (cache.size > 5000) cache.clear();
+  cache.set(key, { p, at: Date.now() });
+  await withRole('app_service', null, (db) =>
+    db.query(`insert into public.geocode_cache (query, lat, lng) values ($1, $2, $3)
+              on conflict (query) do update set lat = excluded.lat, lng = excluded.lng, looked_up_at = now()`,
+      [key, p?.lat ?? null, p?.lng ?? null])).catch(() => {});
+}
+
 /**
- * Street address → point, using OpenStreetMap Nominatim. Calls are queued at
- * most one a second (Nominatim's usage policy) and cached for a week.
- * Returns null when not found or the service is unavailable.
+ * Street address or place → point in Canada, using OpenStreetMap Nominatim
+ * (or NOMINATIM_URL). Calls are queued at most one a second per instance and
+ * cached in the database for every instance. Returns null when not found or
+ * the service is unavailable.
  */
 export async function geocodeAddress(query: string): Promise<Point | null> {
   const key = query.trim().toLowerCase().replace(/\s+/g, ' ');
   if (key.length < 4) return null;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 7 * 86_400_000) return hit.p;
+  const known = await cachedLookup(key);
+  if (known) return known.p;
   const run = async (): Promise<Point | null> => {
+    const again = cache.get(key);
+    if (again) return again.p;
     const wait = lastCall + 1100 - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     lastCall = Date.now();
-    const params = new URLSearchParams({
-      q: query, format: 'jsonv2', limit: '1', countrycodes: 'ca', bounded: '1',
-      viewbox: `${NS_BOX.west},${NS_BOX.north},${NS_BOX.east},${NS_BOX.south}`,
-    });
+    const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '1', countrycodes: 'ca', viewbox: await preferredArea() });
     try {
       const res = await fetch(`${nominatimUrl()}/search?${params}`, {
         headers: { 'User-Agent': `Squeeze-In/1.0 (${appUrl()})`, 'Accept-Language': 'en-CA' },
@@ -96,9 +144,8 @@ export async function geocodeAddress(query: string): Promise<Point | null> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { lat: string; lon: string }[];
       const p = data[0] ? { lat: Number(data[0].lat), lng: Number(data[0].lon) } : null;
-      const ok = p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && inNovaScotia(p) ? p : null;
-      if (cache.size > 2000) cache.clear();
-      cache.set(key, { p: ok, at: Date.now() });
+      const ok = p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && inCanada(p) ? p : null;
+      await remember(key, ok);
       return ok;
     } catch (err) {
       console.error('address lookup failed', (err as Error).message);
@@ -118,21 +165,30 @@ export async function locatePlace(where: string, near?: string | null): Promise<
   const m = /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/.exec(near ?? '');
   if (m) {
     const p = { lat: Number(m[1]), lng: Number(m[2]) };
-    if (inNovaScotia(p)) return { ...p, label: 'your location' };
+    if (inCanada(p)) return { ...p, label: 'your location' };
   }
   const quick = locate(where);
   if (quick) return quick;
   const q = where.trim();
-  if (q.length < 4 || !/[a-z]/i.test(q)) return null;
-  const p = await geocodeAddress(/nova scotia|\bns\b/i.test(q) ? q : `${q}, Nova Scotia`);
+  // A postal code outside the built-in list: look it up (the full code, then its first three characters).
+  const pc = normalizePostalCode(q);
+  if (pc) {
+    const prov = PROVINCE_NAME[provinceFromPostal(pc) ?? ''] ?? '';
+    const p = await geocodeAddress(`${pc}, ${prov}, Canada`) ?? await geocodeAddress(`${pc.slice(0, 3)}, ${prov}, Canada`);
+    return p ? { ...p, label: pc } : null;
+  }
+  if (q.length < 3 || !/[a-z]/i.test(q)) return null;
+  const p = await geocodeAddress(q);
   return p ? { ...p, label: q } : null;
 }
 
 /** Shop address → point and whether it is street-level. Falls back to the postal area centre. */
 export async function geocodeShop(address: string, city: string, postalCode: string): Promise<(Point & { precise: boolean }) | null> {
-  const street = await geocodeAddress(`${address}, ${city}, Nova Scotia ${postalCode}`)
-    ?? await geocodeAddress(`${address}, ${city}, Nova Scotia`);
+  const province = PROVINCE_NAME[provinceFromPostal(postalCode) ?? ''] ?? 'Canada';
+  const street = await geocodeAddress(`${address}, ${city}, ${province} ${postalCode}`)
+    ?? await geocodeAddress(`${address}, ${city}, ${province}`);
   if (street) return { ...street, precise: true };
-  const area = FSA[postalCode.replace(/\s/g, '').slice(0, 3).toUpperCase()];
+  const area = FSA[postalCode.replace(/\s/g, '').slice(0, 3).toUpperCase()]
+    ?? await geocodeAddress(`${city}, ${province}`);
   return area ? { ...area, precise: false } : null;
 }

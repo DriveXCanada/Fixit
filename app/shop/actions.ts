@@ -21,6 +21,7 @@ import {
   normalizeEmail,
   normalizePhone,
   normalizePostalCode,
+  provinceFromPostal,
   slugify,
   str,
 } from '@/lib/format';
@@ -30,7 +31,7 @@ import { geocodeShop } from '@/lib/geo';
 import { notifyAdminOfShopReply, notifyAdminOfSignup, notifyConfirmed, notifyPaymentChangeRequested, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 import { isPaymentMethod } from '@/lib/billing';
-import { processLogo } from '@/lib/logo';
+import { processLogo, processPhoto } from '@/lib/logo';
 import { TERMS_VERSION } from '@/lib/terms';
 import { clock, parsePrice } from '@/lib/time';
 import { formatPhone as formatPhoneForEmail } from '@/lib/format';
@@ -42,6 +43,7 @@ type ProfileInput = {
   name: string;
   address_line: string;
   city: string;
+  province: string;
   postal_code: string;
   phone: string;
   hours: string | null;
@@ -73,7 +75,8 @@ function readProfile(form: FormData): ProfileInput | { error: string } {
   if (!billing_email) return { error: 'Enter a valid billing email.' };
   if (smsRaw && !notify_sms_phone) return { error: 'Enter a valid 10-digit mobile number for alerts, or leave it blank.' };
   if (hours && hours.length > 500) return { error: 'Hours must be 500 characters or fewer.' };
-  return { name, address_line, city, postal_code, phone, hours, makes_serviced, billing_email, notify_sms_phone };
+  const province = provinceFromPostal(postal_code) ?? 'NS';
+  return { name, address_line, city, province, postal_code, phone, hours, makes_serviced, billing_email, notify_sms_phone };
 }
 
 // ---------------------------------------------------------------------------
@@ -132,12 +135,12 @@ export async function signUp(form: FormData): Promise<ActionResult> {
                                    hours, makes_serviced, billing_email, notify_sms_phone, lat, lng,
                                    agreement_version, agreement_accepted_at, agreement_accepted_by,
                                    terms_version, terms_accepted_at, terms_accepted_by, location_source, location_checked_at,
-                                   payment_method, payment_method_set_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1, $15, now(), $1, $16, now(), $17, now())`,
+                                   payment_method, payment_method_set_at, province)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), $1, $15, now(), $1, $16, now(), $17, now(), $18)`,
         [id, slug, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
          profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, AGREEMENT_VERSION, TERMS_VERSION,
-         point ? (point.precise ? 'address' : 'postal') : null, paymentMethod],
+         point ? (point.precise ? 'address' : 'postal') : null, paymentMethod, profile.province],
       );
       return id;
     });
@@ -228,11 +231,11 @@ export async function updateProfile(form: FormData): Promise<ActionResult> {
         `update public.shops
             set name = $2, address_line = $3, city = $4, postal_code = $5, phone = $6, hours = $7,
                 makes_serviced = $8, billing_email = $9, notify_sms_phone = $10,
-                lat = coalesce($11, lat), lng = coalesce($12, lng)
+                lat = coalesce($11, lat), lng = coalesce($12, lng), province = $13
           where id = $1`,
         [shop.id, profile.name, profile.address_line, profile.city, profile.postal_code,
          profile.phone, profile.hours, profile.makes_serviced, profile.billing_email,
-         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null],
+         profile.notify_sms_phone, point?.lat ?? null, point?.lng ?? null, profile.province],
       ),
     );
     if (!updated.rowCount) return { error: 'Only the shop owner can edit the profile.' };
@@ -492,12 +495,18 @@ export async function sendUpdate(bookingId: string, form: FormData): Promise<Act
     if (!PHOTO_TYPES.has(f.type)) return { error: `"${f.name}" isn't a JPEG, PNG or WebP photo.` };
     if (f.size > MAX_PHOTO_BYTES) return { error: `"${f.name}" is over 8 MB. Use a smaller photo.` };
   }
+  const photos: Buffer[] = [];
+  for (const f of files) {
+    const p = await processPhoto(f);
+    if (!p) return { error: `We couldn't read "${f.name}". Try a different photo.` };
+    photos.push(p);
+  }
   try {
     await withRole('app_authenticated', user.id, async (db) => {
       const { rows: [u] } = await db.query<{ id: string }>(
         'select public.add_booking_update($1, $2, $3, $4) as id', [bookingId, message, price, needsApproval]);
-      for (const f of files) {
-        await db.query('select public.add_booking_photo($1, $2, $3)', [u.id, f.type, Buffer.from(await f.arrayBuffer())]);
+      for (const p of photos) {
+        await db.query('select public.add_booking_photo($1, $2, $3)', [u.id, 'image/jpeg', p]);
       }
     });
   } catch (err) {

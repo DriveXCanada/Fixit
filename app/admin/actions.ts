@@ -41,7 +41,7 @@ export async function setServed(feedbackId: string, served: 'yes' | 'no' | 'unkn
 
 export async function runJobsNow(): Promise<ActionResult> {
   await requireAdmin();
-  const r = await runScheduledJobs();
+  const r = await runScheduledJobs(true);
   if (!r) return { message: 'Jobs are already running. Try again in a moment.' };
   return done(`Expired ${r.expired} request(s), sent ${r.feedbackTexts} feedback text(s), ${r.reminders} reminder(s), ${r.waitlist} waitlist text(s).`);
 }

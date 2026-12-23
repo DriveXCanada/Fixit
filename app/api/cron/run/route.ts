@@ -11,6 +11,6 @@ export async function POST(req: Request) {
   if (!secret || given.length !== secret.length || !timingSafeEqual(Buffer.from(given), Buffer.from(secret))) {
     return new Response('unauthorized', { status: 401 });
   }
-  const result = await runScheduledJobs();
+  const result = await runScheduledJobs(true);
   return Response.json({ ok: true, result });
 }

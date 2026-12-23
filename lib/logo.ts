@@ -20,3 +20,16 @@ export async function processLogo(file: File): Promise<{ mime: 'image/png'; data
     return { error: "We couldn't read that image. Try a different file." };
   }
 }
+
+/** Booking photos: fix rotation, shrink to 1600px, JPEG ~80%, and strip metadata (including GPS). */
+export async function processPhoto(file: File): Promise<Buffer | null> {
+  try {
+    return await sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 60_000_000 })
+      .rotate()
+      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 80, mozjpeg: true })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}

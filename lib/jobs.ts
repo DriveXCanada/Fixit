@@ -136,10 +136,22 @@ export async function autoComplete(): Promise<number> {
   return rows.reduce((a, r) => a + r.n, 0);
 }
 
-export async function runScheduledJobs(): Promise<Record<string, number> | null> {
+const INSTANCE = `${process.env.RAILWAY_REPLICA_ID ?? process.env.HOSTNAME ?? 'app'}-${process.pid}`;
+
+/** Only one app instance runs the jobs each minute: the one that takes the lease. */
+async function takeLease(): Promise<boolean> {
+  return withRole('app_service', null, async (db) =>
+    ((await db.query(
+      `update public.job_leases set holder = $1, held_until = now() + interval '50 seconds'
+        where name = 'scheduled' and (held_until < now() or holder = $1)`, [INSTANCE])).rowCount ?? 0) > 0);
+}
+
+/** force: run now even if another instance holds this minute's lease (admin "run now", external cron). */
+export async function runScheduledJobs(force = false): Promise<Record<string, number> | null> {
   if (running) return null;
   running = true;
   try {
+    if (!force && !(await takeLease())) return null;
     return {
       expired: await expireRequests(),
       feedbackTexts: await sendFeedbackRequests(),

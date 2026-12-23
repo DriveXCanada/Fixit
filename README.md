@@ -36,6 +36,8 @@ $CRON_SECRET` triggers them from outside if you ever need to.
 | `RESEND_API_KEY`, `EMAIL_FROM` | for real emails | `EMAIL_FROM` like `Squeeze-In <hello@yourdomain.ca>` on a domain verified in Resend. |
 | `REQUEST_EXPIRY_MINUTES` | optional | How long shops have to answer (default 60). |
 | `APP_URL` | optional | Public URL for links in texts. Defaults to Railway's public domain. |
+| `DB_POOL_MAX` | optional | Database connections per app instance (default 10, max 50). Keep instances × this under the Postgres connection limit. |
+| `NOMINATIM_URL` | optional | Address lookup server. Default: OpenStreetMap's free public one (1 lookup a second). For national traffic, point this at a paid or self-hosted Nominatim. |
 | `HST_NUMBER` | optional | Your HST registration number. Once set, invoices add 14% HST and show the number; unset, invoices say no HST is charged. |
 
 ## Your admin login
@@ -207,6 +209,27 @@ says was served, or "completed" when the driver says they weren't served). Drive
 count against the shop. Until a shop has **10 completed visits** it shows **Pending rating** with
 its progress. Drivers see stars on search results and shop pages and can sort by
 "Most reliable"; shops see theirs on Overview; admins see it on Shops.
+
+## Scaling
+
+- **Several app instances are fine.** Railway can run more than one replica: the every-minute
+  jobs take a lease in the database (`job_leases`), so only one instance runs them each minute;
+  sessions, caches and rate limits live in Postgres, not in memory.
+- **Search** only works out open times for shops inside the search radius (a bounding box on the
+  indexed shop location), not every shop in the country. With 3,000 shops across Canada a Halifax
+  search took about 57 ms, against 1.8 s before.
+- **Address lookups** are cached in the database (`geocode_cache`, 90 days; misses 1 day) and
+  shared by every instance. They cover all of Canada, preferring places near where shops are
+  listed (so "Windsor" means Windsor NS while every shop is in Nova Scotia). Postal codes outside
+  the built-in Halifax list are looked up too.
+- **Booking photos** are shrunk to 1600px JPEG before they're stored (and their metadata, such as
+  GPS, is removed). Logos are 600px. Both are still stored in Postgres; at large volume, move them
+  to object storage.
+- **Province** is set from the postal code at sign-up and on profile changes.
+- **Still Nova Scotia only:** every time is shown in Atlantic (Halifax) time, prices and invoices
+  use NS HST (14%), and the site is English only. Admin → Shops warns on any shop outside NS, NB
+  or PE. Per-shop time zones and provincial taxes come before approving shops elsewhere; French
+  is needed before Quebec.
 
 ## Troubleshooting
 

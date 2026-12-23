@@ -28,7 +28,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   let error: string | null = null;
   let results: Opening[] = [];
   if (!type) error = 'Choose what you need done.';
-  else if (!place) error = "We couldn't find that place. Try a Nova Scotia postal code like B3H 1A1, a street address, an area like Dartmouth, or Use my location.";
+  else if (!place) error = "We couldn't find that place. Try a postal code like B3H 1A1, a street address, a town or neighbourhood, or Use my location.";
   else results = await searchOpenings(date, type, place.lat, place.lng);
 
   // Group job rows by shop.

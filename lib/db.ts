@@ -120,7 +120,7 @@ async function connect(): Promise<pg.PoolClient> {
 }
 
 function pool(): pg.Pool {
-  globalForPool.squeezeInPool ??= new pg.Pool({ connectionString: appConnectionString(), max: 10 });
+  globalForPool.squeezeInPool ??= new pg.Pool({ connectionString: appConnectionString(), max: Math.min(Math.max(Number(process.env.DB_POOL_MAX) || 10, 2), 50) });
   return globalForPool.squeezeInPool;
 }
 

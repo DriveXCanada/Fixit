@@ -2,14 +2,14 @@ import { ActionForm } from '@/components/action-form';
 import { requireAdmin } from '@/lib/admin';
 import { Pill, SHOP_STATUS } from '@/lib/admin-ui';
 import { withRole } from '@/lib/db';
-import { formatPhone } from '@/lib/format';
+import { ATLANTIC_TIME_PROVINCES, formatPhone } from '@/lib/format';
 import { LogoUpload } from '@/components/logo-upload';
 import { PAYMENT_METHOD_NAME, type PaymentMethod } from '@/lib/billing';
 import { formatDateTime, formatMonth, money, monthKey } from '@/lib/time';
 import { adminRemoveLogo, adminResetPassword, adminSetPaymentMethod, adminUploadLogo, setShopStatus } from '../actions';
 
 type Row = {
-  id: string; name: string; slug: string; city: string; phone: string; billing_email: string; status: string;
+  id: string; name: string; slug: string; city: string; province: string; phone: string; billing_email: string; status: string;
   owner_email: string; created_at: Date; jobs: number; completed_this_month: number; completed_total: number;
   pending_requests: number; unmarked: number;
   agreement_version: string | null; agreement_accepted_at: Date | null;
@@ -23,7 +23,7 @@ export default async function AdminShops() {
   const admin = await requireAdmin();
   const shops = await withRole('app_authenticated', admin.id, async (db) => {
     const { rows } = await db.query<Row>(
-      `select s.id, s.name, s.slug, s.city, s.phone, s.billing_email, s.status, coalesce(u.email, u.phone) as owner_email, u.must_change_password, s.created_at,
+      `select s.id, s.name, s.slug, s.city, s.province, s.phone, s.billing_email, s.status, coalesce(u.email, u.phone) as owner_email, u.must_change_password, s.created_at,
               s.agreement_version, s.agreement_accepted_at,
               s.logo_updated_at, s.payment_method, s.payment_method_request, s.payment_method_requested_at,
               r.stars, r.completed_visits as rated_visits,
@@ -56,7 +56,7 @@ export default async function AdminShops() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <a href={`/s/${s.slug}`} className="text-lg font-semibold hover:underline">{s.name}</a>
-              <p className="text-sm text-slate-600">{s.city} · {formatPhone(s.phone)} · login {s.owner_email.startsWith('+') ? formatPhone(s.owner_email) : s.owner_email} · billing {s.billing_email}</p>
+              <p className="text-sm text-slate-600">{s.city}, {s.province} · {formatPhone(s.phone)} · login {s.owner_email.startsWith('+') ? formatPhone(s.owner_email) : s.owner_email} · billing {s.billing_email}</p>
             </div>
             <Pill status={s.status} map={SHOP_STATUS} />
           </div>
@@ -68,6 +68,13 @@ export default async function AdminShops() {
               : s.stars != null ? <span className="font-semibold">★ {Number(s.stars).toFixed(1)}</span>
               : `rating pending (${s.rated_visits ?? 0} of 10 visits)`}
           </p>
+          {!ATLANTIC_TIME_PROVINCES.has(s.province) && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+              ⚠ This shop is in {s.province}. Squeeze-In shows every time in Atlantic (Halifax) time and prices with NS HST for
+              now, so its times and taxes would be wrong for its drivers. Hold off approving until per-shop time zones and
+              provincial taxes are added.
+            </p>
+          )}
           <p className="text-sm">
             Signed up {formatDateTime(s.created_at)} ·{' '}
             {s.agreement_accepted_at
