@@ -298,3 +298,25 @@ export async function adminMergeService(key: string, form: FormData): Promise<Ac
   revalidatePath('/', 'layout');
   redirect(`/admin/services?merged=${n}`);
 }
+
+export async function adminApproveService(key: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_approve_service_type($1, $2)', [key, str(form, 'name')]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  redirect('/admin/services?approved=1');
+}
+
+export async function adminDeclineService(key: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  try {
+    await withRole('app_authenticated', admin.id, (db) => db.query('select public.admin_decline_service_type($1, $2)', [key, str(form, 'into')]));
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  redirect('/admin/services?declined=1');
+}

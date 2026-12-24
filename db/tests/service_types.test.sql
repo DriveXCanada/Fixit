@@ -1,7 +1,7 @@
 -- Service types shops and the admin can add, and shop profile details.
 begin;
 create extension if not exists pgtap;
-select plan(14);
+select plan(20);
 
 insert into public.users (id, email) values
   ('ad000000-0000-4000-8000-0000000000a1', 'st-a@example.com'),
@@ -28,10 +28,25 @@ reset role;
 
 set local role app_anon;
 select set_config('app.user_id', '', true);
-select ok(exists (select 1 from public.service_types where key = 'wheel_alignment'), 'drivers see the new type');
+select ok(not exists (select 1 from public.service_types where key = 'wheel_alignment'), 'drivers don''t see a type waiting for approval');
 select is((select instagram from public.public_shops where slug = 'st-a'), 'https://instagram.com/sta', 'profile is public');
 reset role;
 
+select set_config('app.user_id', 'ad000000-0000-4000-8000-0000000000b1', true);
+set local role app_authenticated;
+select ok(exists (select 1 from public.service_types where key = 'wheel_alignment' and pending), 'shops see types waiting for approval');
+select is(public.add_service_type('ad100000-0000-4000-8000-00000000000b', 'Wheel alignment'), 'wheel_alignment', 'another shop reuses the waiting type');
+select throws_ok($$ select public.admin_approve_service_type('wheel_alignment', 'Wheel alignment') $$, '42501', null, 'shops cannot approve');
+reset role;
+
+select set_config('app.user_id', 'ad000000-0000-4000-8000-0000000000c1', true);
+set local role app_authenticated;
+select lives_ok($$ select public.admin_approve_service_type('wheel_alignment', 'Wheel alignment') $$, 'admin approves');
+reset role;
+select is((select count(*)::int from public.shop_notifications where kind = 'service_type' and shop_id = 'ad100000-0000-4000-8000-00000000000a'), 1, 'the shop that suggested it is told');
+set local role app_anon;
+select ok(exists (select 1 from public.service_types where key = 'wheel_alignment'), 'approved type is listed for drivers');
+reset role;
 select set_config('app.user_id', 'ad000000-0000-4000-8000-0000000000c1', true);
 set local role app_authenticated;
 select public.admin_add_service_type('Alignment & suspension');

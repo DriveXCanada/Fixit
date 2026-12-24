@@ -213,9 +213,13 @@ its progress. Drivers see stars on search results and shop pages and can sort by
 ## Services and shop pages
 
 - **Service types** (what drivers pick under "What do you need?") live in the `service_types` table,
-  not a fixed list. A shop can type a new one on its Jobs page ("Not in the list? Add a new service
-  type"): it's listed for drivers straight away, or reused if a type with that name already exists
-  (a shop can add up to 5 new types a day). **Admin → Services** lists every type with how many
+  not a fixed list. A shop can suggest a new one on its Jobs page ("Not in the list? Add a new service
+  type"); if a type with that name already exists (or is already waiting), that one is used. A new
+  type waits for your approval: you're emailed (ADMIN_EMAIL), the Services menu shows a badge, and
+  **Admin → Services → Waiting for your approval** lets you approve it (tidying the name) or
+  decline it and move its jobs to an existing type. The shop gets a 🧰 bell note either way. Until
+  then drivers can't search for it, but the job can still be booked from the shop's page. A shop
+  can suggest up to 5 new types a day. **Admin → Services** lists every type with how many
   live shops offer it and who added it: add one, rename, reorder, hide it from drivers, or merge a
   duplicate into another type (its jobs and waiting drivers move over). "Other" can't be hidden.
 - **Shop pages** (`/s/<slug>`, opened by tapping a shop in search): logo, rating, address and

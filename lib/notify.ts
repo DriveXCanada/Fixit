@@ -499,3 +499,17 @@ export async function notifyAdminOfShopReply(messageId: string, shopId: string, 
   await sendEmail(admin, `${r.name} replied: ${r.title}`, `${r.name} wrote:\n\n${body}\n\nAnswer here: ${appUrl()}/admin/shop-messages#m-${messageId}`,
     { kind: 'shop_message_reply', logOnly: r.slug.startsWith('demo-') });
 }
+
+/** Email the admin that a shop suggested a new service type (approve or decline under Admin → Services). */
+export async function notifyAdminNewServiceType(key: string): Promise<void> {
+  const admin = process.env.ADMIN_EMAIL?.trim();
+  if (!admin) return;
+  const r = await withRole('app_service', null, async (db) =>
+    (await db.query<{ name: string; shop_name: string; slug: string }>(
+      `select t.name, s.name as shop_name, s.slug from public.service_types t join public.shops s on s.id = t.added_by_shop
+        where t.key = $1`, [key])).rows[0]);
+  if (!r) return;
+  await sendEmail(admin, `New service type to approve: ${r.name}`,
+    `${r.shop_name} suggested a new service type: "${r.name}".\n\nApprove it (you can tidy the name) or decline it and move their job to an existing type: ${appUrl()}/admin/services#pending`,
+    { kind: 'service_type_suggested', logOnly: r.slug.startsWith('demo-') });
+}

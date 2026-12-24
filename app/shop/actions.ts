@@ -27,7 +27,7 @@ import {
 import { isAdmin } from '@/lib/admin';
 import { demoOwnerEmail } from '@/lib/demo';
 import { geocodeShop } from '@/lib/geo';
-import { notifyAdminOfShopReply, notifyAdminOfSignup, notifyConfirmed, notifyPaymentChangeRequested, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
+import { notifyAdminNewServiceType, notifyAdminOfShopReply, notifyAdminOfSignup, notifyConfirmed, notifyPaymentChangeRequested, notifyDeclined, notifyFeaturedRequested, notifyReady, notifyShopCancelled, notifyShopUpdate, notifyTimeChangedByShop, notifyTimeChangeProposed } from '@/lib/notify';
 import { getPortalContext } from '@/lib/shop';
 import { isPaymentMethod } from '@/lib/billing';
 import { processLogo, processPhoto } from '@/lib/logo';
@@ -337,51 +337,68 @@ function readJob(form: FormData) {
   return { name, category, newCategory, duration, price, priceIsFrom, mode, active: form.get('active') !== null };
 }
 
-/** The job's service type key: the one picked, or a new one the shop typed (added, or reused if it exists). */
-async function jobCategory(db: { query: (q: string, v: unknown[]) => Promise<{ rows: { key: string }[] }> },
-                           shopId: string, job: { category: string; newCategory: string }): Promise<string> {
-  if (!job.newCategory) return job.category;
-  return (await db.query('select public.add_service_type($1, $2) as key', [shopId, job.newCategory])).rows[0].key;
+type Db = { query: <R = { key: string }>(q: string, v: unknown[]) => Promise<{ rows: R[] }> };
+type Picked = { key: string; pending: boolean; name: string; isNew: boolean };
+
+/** The job's service type: the one picked, or a new one the shop typed (suggested for approval, or reused if it exists). */
+async function jobCategory(db: Db, shopId: string, job: { category: string; newCategory: string }): Promise<Picked> {
+  const key = job.newCategory
+    ? (await db.query<{ key: string }>('select public.add_service_type($1, $2) as key', [shopId, job.newCategory])).rows[0].key
+    : job.category;
+  const t = (await db.query<{ pending: boolean; name: string; is_new: boolean }>(
+    `select pending, name, (added_by_shop = $2 and created_at > now() - interval '1 minute') as is_new
+       from public.service_types where key = $1`, [key, shopId])).rows[0];
+  return { key, pending: !!t?.pending, name: t?.name ?? key, isNew: !!t?.is_new && !!job.newCategory };
 }
+
+const pendingNote = (p: Picked) => p.pending
+  ? ` "${p.name}" was sent to Squeeze-In for a quick approval. Your job is saved and shows in search under it once it's approved.`
+  : '';
 
 export async function createJob(form: FormData): Promise<ActionResult> {
   const { user, shop } = await portal();
   const job = readJob(form);
   if ('error' in job) return { error: job.error };
+  let picked: Picked;
   try {
-    await withRole('app_authenticated', user.id, async (db) =>
-      db.query(
+    picked = await withRole('app_authenticated', user.id, async (db) => {
+      const p = await jobCategory(db as unknown as Db, shop.id, job);
+      await db.query(
         `insert into public.jobs (shop_id, name, category, duration_minutes, price_cents, price_is_from, booking_mode)
          values ($1, $2, $3, $4, $5, $6, $7)`,
-        [shop.id, job.name, await jobCategory(db, shop.id, job), job.duration, job.price, job.priceIsFrom, job.mode],
-      ),
-    );
+        [shop.id, job.name, p.key, job.duration, job.price, job.priceIsFrom, job.mode]);
+      return p;
+    });
   } catch (err) {
     return { error: dbErrorMessage(err) };
   }
+  if (picked.isNew && picked.pending) await notifyAdminNewServiceType(picked.key);
   revalidatePath('/shop', 'layout');
-  return { message: `Added “${job.name}”.` };
+  return { message: `Added “${job.name}”.${pendingNote(picked)}` };
 }
 
 export async function updateJob(jobId: string, form: FormData): Promise<ActionResult> {
   const { user, shop } = await portal();
   const job = readJob(form);
   if ('error' in job) return { error: job.error };
+  let picked: Picked | null;
   try {
-    const r = await withRole('app_authenticated', user.id, async (db) =>
-      db.query(
+    picked = await withRole('app_authenticated', user.id, async (db) => {
+      const p = await jobCategory(db as unknown as Db, shop.id, job);
+      const r = await db.query(
         `update public.jobs set name = $2, category = $3, duration_minutes = $4, active = $5,
                                 price_cents = $6, price_is_from = $7, booking_mode = $8
           where id = $1`,
-        [jobId, job.name, await jobCategory(db, shop.id, job), job.duration, job.active, job.price, job.priceIsFrom, job.mode],
-      ),
-    );
-    if (!r.rowCount) return { error: 'Job not found.' };
+        [jobId, job.name, p.key, job.duration, job.active, job.price, job.priceIsFrom, job.mode]);
+      return r.rowCount ? p : null;
+    });
+    if (!picked) return { error: 'Job not found.' };
   } catch (err) {
     return { error: dbErrorMessage(err) };
   }
+  if (picked.isNew && picked.pending) await notifyAdminNewServiceType(picked.key);
   revalidatePath('/shop', 'layout');
-  return { message: 'Saved.' };
+  return { message: `Saved.${pendingNote(picked)}` };
 }
 
 export async function removeJob(jobId: string): Promise<ActionResult> {

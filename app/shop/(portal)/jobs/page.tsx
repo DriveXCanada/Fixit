@@ -1,6 +1,6 @@
 import { ActionForm } from '@/components/action-form';
 import { withRole } from '@/lib/db';
-import { serviceTypes, type ServiceType } from '@/lib/services';
+import { serviceTypesForShop, type ServiceType } from '@/lib/services';
 import { getPortalContext } from '@/lib/shop';
 import { priceText, taxName } from '@/lib/tax';
 import { createJob, removeJob, updateJob } from '../../actions';
@@ -24,10 +24,14 @@ function JobFields({ job, dropoffOn, province, services }: { job?: Job; dropoffO
         <span className="label">Service type</span>
         <select className="input" name="category" defaultValue={job?.category ?? ''}>
           <option value="">Choose…</option>
-          {services.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+          {services.map((s) => <option key={s.key} value={s.key}>{s.name}{s.pending ? ' (waiting for approval)' : ''}</option>)}
           {job && !services.some((s) => s.key === job.category) && <option value={job.category}>{job.category.replace(/_/g, ' ')} (retired)</option>}
         </select>
-        <span className="hint">What drivers pick when they search.</span>
+        <span className="hint">
+          {job && services.find((s) => s.key === job.category)?.pending
+            ? 'Waiting for Squeeze-In to approve this type. Drivers can still book it from your shop page.'
+            : 'What drivers pick when they search.'}
+        </span>
       </label>
       <label className="block">
         <span className="label">Minutes</span>
@@ -38,7 +42,7 @@ function JobFields({ job, dropoffOn, province, services }: { job?: Job; dropoffO
     <label className="block sm:max-w-md">
       <span className="label">Not in the list? Add a new service type <span className="font-normal text-slate-500">(optional)</span></span>
       <input className="input" name="new_category" maxLength={40} placeholder="e.g. Wheel alignment" />
-      <span className="hint">It&apos;s added to the list drivers search from right away. If it&apos;s already there, we use that one.</span>
+      <span className="hint">Squeeze-In gives it a quick approval, then drivers can search for it. If it&apos;s already in the list, we use that one.</span>
     </label>
     <div className="grid gap-3 sm:grid-cols-[1fr_2fr] sm:items-end">
       <label className="block">
@@ -77,7 +81,7 @@ function JobFields({ job, dropoffOn, province, services }: { job?: Job; dropoffO
 export default async function JobsPage() {
   const { user, shop } = await getPortalContext();
   if (!shop) return null;
-  const services = await serviceTypes();
+  const services = await serviceTypesForShop(user.id);
 
   const jobs = await withRole('app_authenticated', user.id, async (db) => {
     const { rows } = await db.query<Job>(
