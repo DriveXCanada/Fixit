@@ -7,7 +7,7 @@ import { LogoUpload } from '@/components/logo-upload';
 import { PAYMENT_METHOD_NAME, type PaymentMethod } from '@/lib/billing';
 import { taxName } from '@/lib/tax';
 import { formatDateTime, formatMonth, money, monthKey, TIME_ZONES, zoneAbbr } from '@/lib/time';
-import { adminRemoveLogo, adminResetPassword, adminSetPaymentMethod, adminSetTimeZone, adminUploadLogo, setShopStatus } from '../actions';
+import { adminDeleteShop, adminRemoveLogo, adminResetPassword, adminSetPaymentMethod, adminSetTimeZone, adminUploadLogo, setShopStatus } from '../actions';
 
 type Row = {
   id: string; name: string; slug: string; city: string; province: string; time_zone: string; phone: string; billing_email: string; status: string;
@@ -20,8 +20,9 @@ type Row = {
   payment_method_request: PaymentMethod | null; payment_method_requested_at: Date | null;
 };
 
-export default async function AdminShops() {
+export default async function AdminShops({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const admin = await requireAdmin();
+  const { deleted } = await searchParams;
   const shops = await withRole('app_authenticated', admin.id, async (db) => {
     const { rows } = await db.query<Row>(
       `select s.id, s.name, s.slug, s.city, s.province, s.time_zone, s.phone, s.billing_email, s.status, coalesce(u.email, u.phone) as owner_email, u.must_change_password, s.created_at,
@@ -47,6 +48,7 @@ export default async function AdminShops() {
   return (
     <div className="space-y-4">
       <h1 className="text-3xl">Shops ({shops.length})</h1>
+      {deleted && <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">Deleted {deleted} and everything that belonged to it.</p>}
       {requests > 0 && (
         <p className="rounded-lg bg-amber-50 px-4 py-3 text-amber-900">
           {requests} payment method change {requests === 1 ? 'request is' : 'requests are'} waiting (at the top).
@@ -145,6 +147,18 @@ export default async function AdminShops() {
               <ActionForm action={setShopStatus.bind(null, s.id, 'paused')} className="" submitLabel="Pause" pendingLabel="Saving…" variant="danger" />
             )}
           </div>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-red-700 underline">Delete this shop permanently</summary>
+            <p className="mt-2 text-slate-600">
+              For test shops. Removes the shop, its jobs, bookings, invoices, logo and logins. This can&apos;t be undone.
+              To take a real shop off the site, pause it instead.
+            </p>
+            <ActionForm action={adminDeleteShop.bind(null, s.id)} submitLabel="Delete permanently" pendingLabel="Deleting…" variant="danger"
+                        className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="block grow"><span className="label">Type <strong>{s.name}</strong> to confirm</span>
+                <input className="input" name="confirm_name" autoComplete="off" required /></label>
+            </ActionForm>
+          </details>
         </article>
       ))}
     </div>

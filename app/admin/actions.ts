@@ -320,3 +320,16 @@ export async function adminDeclineService(key: string, form: FormData): Promise<
   revalidatePath('/', 'layout');
   redirect('/admin/services?declined=1');
 }
+
+export async function adminDeleteShop(shopId: string, form: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  let name: string;
+  try {
+    name = await withRole('app_authenticated', admin.id, async (db) =>
+      (await db.query<{ name: string }>('select public.admin_delete_shop($1, $2) as name', [shopId, str(form, 'confirm_name')])).rows[0].name);
+  } catch (err) {
+    return { error: dbErrorMessage(err) };
+  }
+  revalidatePath('/', 'layout');
+  redirect(`/admin/shops?deleted=${encodeURIComponent(name)}`);
+}

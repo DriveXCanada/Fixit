@@ -106,7 +106,10 @@ export default async function AdminDashboard() {
             </div>
           </>
         ) : (
-          <ActionForm action={resetDemo} submitLabel="Load demo data" pendingLabel="Loading…" variant="secondary" />
+          <p className="text-sm text-slate-600">
+            Demo data has been removed for launch and won&apos;t come back on its own. Test shops can be deleted under
+            Shops → &quot;Delete this shop permanently&quot;.
+          </p>
         )}
       </section>
     </div>
