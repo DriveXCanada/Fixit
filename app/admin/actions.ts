@@ -333,3 +333,19 @@ export async function adminDeleteShop(shopId: string, form: FormData): Promise<A
   revalidatePath('/', 'layout');
   redirect(`/admin/shops?deleted=${encodeURIComponent(name)}`);
 }
+
+export async function adminSetAlertPhone(form: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const raw = str(form, 'phone');
+  const phone = raw ? normalizePhone(raw) : null;
+  if (raw && !phone) return { error: 'Enter a 10-digit phone number, like 902 555 0123.' };
+  await withRole('app_service', null, (db) => phone
+    ? db.query(`insert into public.app_settings (key, value) values ('admin_alert_phone', jsonb_build_object('phone', $1::text))
+                on conflict (key) do update set value = excluded.value, updated_at = now()`, [phone])
+    : db.query("delete from public.app_settings where key = 'admin_alert_phone'"));
+  if (phone && form.get('test') === '1') {
+    await sendSms(phone, 'Squeeze-In: test text. You\'ll get a text like this when a new shop applies.', { kind: 'shop_signup_text' });
+    return done('Saved, and a test text is on its way.');
+  }
+  return done(phone ? 'Saved. You\'ll get a text when a shop applies.' : 'Texts turned off.');
+}

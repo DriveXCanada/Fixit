@@ -5,7 +5,9 @@ import { config } from '@/lib/config';
 import { withRole } from '@/lib/db';
 import { demoShopLogins } from '@/lib/demo';
 import { monthKey, money } from '@/lib/time';
-import { removeDemo, resetDemo, runJobsNow } from './actions';
+import { adminSetAlertPhone, removeDemo, resetDemo, runJobsNow } from './actions';
+import { adminAlertPhone } from '@/lib/notify';
+import { formatPhone } from '@/lib/format';
 
 type Stats = {
   active_shops: number; pending_shops: number; paused_shops: number;
@@ -37,6 +39,7 @@ export default async function AdminDashboard() {
     return rows[0];
   });
   const demos = await demoShopLogins();
+  const alertPhone = await adminAlertPhone();
   const lastMonth = monthKey(-1);
   const providers = [
     ['Texts (Twilio)', !!config.twilio(), 'texts are logged under Messages instead of sent'],
@@ -89,6 +92,20 @@ export default async function AdminDashboard() {
             <li key={label}>{on ? '✅' : '⚪️'} {label}{on ? '' : `: not set up, so ${fallback}`}</li>
           ))}
         </ul>
+      </section>
+
+      <section id="alerts" className="card space-y-3">
+        <h2 className="font-semibold">Text me when a shop applies</h2>
+        <p className="text-sm text-slate-600">
+          {alertPhone ? <>New shop sign-ups are texted to <strong>{formatPhone(alertPhone)}</strong>, with a link to approve them.</>
+            : 'Get a text with a link to approve whenever a new shop signs up (you still get the email too).'}
+          {!config.twilio() && ' Texts are only logged until Twilio is set up.'}
+        </p>
+        <ActionForm action={adminSetAlertPhone} submitLabel="Save" pendingLabel="Saving…" className="flex flex-wrap items-end gap-2">
+          <label className="block grow"><span className="label">Your mobile number (leave empty to turn texts off)</span>
+            <input className="input" name="phone" type="tel" inputMode="tel" autoComplete="tel" defaultValue={alertPhone ? formatPhone(alertPhone) : ''} /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="test" value="1" defaultChecked={!alertPhone} /> Send me a test text</label>
+        </ActionForm>
       </section>
 
       <section className="card space-y-3 border-dashed">

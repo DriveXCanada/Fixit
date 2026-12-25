@@ -279,6 +279,22 @@ export async function notifyAdminOfSignup(shopName: string, ownerEmail: string, 
   } catch (err) {
     console.error('admin sign-up email failed', err);
   }
+  try {
+    const phone = await adminAlertPhone();
+    if (phone) {
+      await sendSms(phone, `Squeeze-In: new shop to approve: ${shopName} (${city}). Review it: ${appUrl()}/admin/shops`,
+        { kind: 'shop_signup_text' });
+    }
+  } catch (err) {
+    console.error('admin sign-up text failed', err);
+  }
+}
+
+/** The number the admin gets "new shop to approve" texts at (Admin dashboard → Text me when a shop applies). */
+export async function adminAlertPhone(): Promise<string | null> {
+  return withRole('app_service', null, async (db) =>
+    (await db.query<{ phone: string | null }>(
+      "select value->>'phone' as phone from public.app_settings where key = 'admin_alert_phone'")).rows[0]?.phone ?? null);
 }
 
 const CONTACT_VISIBLE = ['confirmed', 'completed', 'no_show'];
